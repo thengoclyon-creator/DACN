@@ -49,8 +49,12 @@
         
         .table-dark-custom {
             --bs-table-bg: #1e293b;
+            --bs-table-color: #f1f5f9;
             --bs-table-border-color: #334155;
-            color: #e2e8f0;
+            color: #f1f5f9 !important;
+        }
+        .table-dark-custom td, .table-dark-custom th {
+            color: inherit;
         }
         .table-dark-custom th {
             font-weight: 600;
@@ -93,9 +97,23 @@
             border-color: #334155 !important;
             color: #f8fafc !important;
         }
+        .form-control-dark::placeholder {
+            color: #64748b !important;
+        }
         .form-control-dark:focus, .form-select-dark:focus {
             border-color: #3b82f6 !important;
             box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.25) !important;
+        }
+        .text-slate-muted {
+            color: #94a3b8 !important;
+        }
+        .row-alert-highlight {
+            background-color: rgba(239, 68, 68, 0.08) !important;
+        }
+        .toast-dark {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            color: #f8fafc;
         }
     </style>
 </head>
@@ -106,17 +124,23 @@
         <div class="container-fluid px-4">
             <a class="navbar-brand text-white fw-bold d-flex align-items-center gap-2" href="/admin">
                 <i class="fa-solid fa-server text-primary fs-4"></i>
-                <span>SERVER AI DASHBOARD <small class="text-secondary fw-normal fs-6">| Quản Trị Kiểm Kê Kho & AI Cảnh Báo</small></span>
+                <span>SERVER AI DASHBOARD <small class="text-slate-muted fw-normal fs-6 d-none d-xl-inline">| Quản Trị Kiểm Kê Kho & AI Cảnh Báo</small></span>
             </a>
-            <div class="d-flex align-items-center gap-3">
-                <span class="badge bg-dark text-info border border-secondary px-3 py-2">
+            <div class="d-flex align-items-center gap-2 flex-nowrap">
+                <span class="badge bg-dark text-info border border-secondary px-2 py-2 text-nowrap">
                     <i class="fa-solid fa-database text-success me-1"></i> CSDL Sẵn Sàng
                 </span>
-                <span class="badge bg-dark text-light border border-secondary px-3 py-2">
+                <span class="badge bg-dark text-light border border-secondary px-2 py-2 text-nowrap">
                     <i class="fa-brands fa-telegram text-primary me-1"></i> Telegram API Active
                 </span>
-                <a href="/" target="_blank" class="btn btn-outline-light btn-sm fw-semibold px-3 py-2 rounded-pill">
-                    <i class="fa-solid fa-cart-shopping me-1"></i> Mở Web Mua Hàng (Client)
+                <a href="/diagram" class="btn btn-outline-info btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
+                    <i class="fa-solid fa-diagram-project me-1"></i> Sơ Đồ
+                </a>
+                <a href="/document" class="btn btn-outline-light btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
+                    <i class="fa-solid fa-file-lines me-1"></i> Tài Liệu
+                </a>
+                <a href="/" class="btn btn-primary btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
+                    <i class="fa-solid fa-cart-shopping me-1"></i> Web Client
                 </a>
             </div>
         </div>
@@ -131,16 +155,16 @@
                 <h3 class="fw-bold mb-1">Máy Chủ Kiểm Kê Kho & Dự Báo AI</h3>
                 <p class="text-secondary mb-0">Theo dõi các đơn mua thời gian thực, quản lý nhập/xuất kho và hệ thống AI tự động cảnh báo sớm</p>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
                 <!-- NÚT THÊM SẢN PHẨM MỚI -->
                 <button class="btn btn-success fw-bold px-3 py-2 rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#addProductModal">
                     <i class="fa-solid fa-plus-circle me-1"></i> Thêm Mặt Hàng Mới
                 </button>
-                <button class="btn btn-primary fw-bold px-3 py-2 rounded-3 shadow-sm" onclick="triggerAIScan()">
+                <button class="btn btn-primary fw-bold px-3 py-2 rounded-3 shadow-sm" onclick="triggerAIScan(this)">
                     <i class="fa-solid fa-bolt me-1"></i> Kích Hoạt AI Quét & Cảnh Báo
                 </button>
-                <button class="btn btn-outline-secondary fw-semibold px-3 py-2 rounded-3" onclick="refreshDashboard()">
-                    <i class="fa-solid fa-rotate me-1"></i> Làm Mới
+                <button class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" onclick="refreshDashboard()">
+                    <i class="fa-solid fa-rotate me-1" id="adminRefreshIcon"></i> Làm Mới
                 </button>
             </div>
         </div>
@@ -149,30 +173,30 @@
         <div class="row g-3 mb-4">
             <div class="col-md-3">
                 <div class="kpi-card kpi-blue">
-                    <div class="text-secondary text-uppercase fw-bold small">Tổng Mặt Hàng Quản Lý</div>
+                    <div class="text-slate-muted text-uppercase fw-bold small">Tổng Mặt Hàng Quản Lý</div>
                     <div class="fs-2 fw-bold mt-2" id="kpiTotalProducts">--</div>
-                    <div class="small text-muted mt-1"><i class="fa-solid fa-boxes-stacked text-primary me-1"></i> Danh mục trong kho</div>
+                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-boxes-stacked text-primary me-1"></i> Danh mục trong kho</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="kpi-card kpi-red">
                     <div class="text-danger text-uppercase fw-bold small">Cảnh Báo Cạn Kiệt AI</div>
                     <div class="fs-2 fw-bold text-danger mt-2" id="kpiAlertCount">--</div>
-                    <div class="small text-danger-emphasis mt-1"><i class="fa-solid fa-triangle-exclamation me-1"></i> Hết hàng trong &le; 3 ngày</div>
+                    <div class="small mt-1" style="color: #fca5a5;"><i class="fa-solid fa-triangle-exclamation me-1"></i> Hết hàng trong &le; 3 ngày</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="kpi-card kpi-green">
                     <div class="text-success text-uppercase fw-bold small">Đơn Khách Vừa Đặt (Web)</div>
                     <div class="fs-2 fw-bold text-success mt-2" id="kpiOrderCount">0</div>
-                    <div class="small text-muted mt-1"><i class="fa-solid fa-cart-check text-success me-1"></i> Tự động đồng bộ</div>
+                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-cart-check text-success me-1"></i> Tự động đồng bộ</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="kpi-card kpi-amber">
                     <div class="text-warning text-uppercase fw-bold small">Kênh Cảnh Báo API</div>
                     <div class="fs-2 fw-bold text-warning mt-2">RESTful / TLS</div>
-                    <div class="small text-muted mt-1"><i class="fa-solid fa-shield-halved text-warning me-1"></i> Exponential Backoff</div>
+                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-shield-halved text-warning me-1"></i> Exponential Backoff</div>
                 </div>
             </div>
         </div>
@@ -187,7 +211,7 @@
                         <div id="criticalAlertText" class="text-light">Phát hiện mặt hàng có nguy cơ cạn kiệt trong 3 ngày tới!</div>
                     </div>
                 </div>
-                <button class="btn btn-danger fw-bold px-4 py-2 rounded-3" onclick="triggerAIScan()">
+                <button class="btn btn-danger fw-bold px-4 py-2 rounded-3 text-nowrap" onclick="triggerAIScan(this)">
                     <i class="fa-solid fa-paper-plane me-1"></i> Bắn Cảnh Báo Telegram Ngay
                 </button>
             </div>
@@ -217,7 +241,7 @@
                         </tr>
                     </thead>
                     <tbody id="aiPredictionTable">
-                        <tr><td colspan="8" class="text-center py-4 text-muted">Đang tải phân tích AI từ dữ liệu kho...</td></tr>
+                        <tr><td colspan="8" class="text-center py-4 text-slate-muted">Đang tải phân tích AI từ dữ liệu kho...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -252,7 +276,7 @@
                                 </tr>
                             </thead>
                             <tbody id="liveOrdersTable">
-                                <tr><td colspan="7" class="text-center py-4 text-muted">Chưa có đơn hàng nào phát sinh.</td></tr>
+                                <tr><td colspan="7" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -279,8 +303,12 @@
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label small text-secondary fw-semibold">Số lượng tồn kho thực tế mới:</label>
-                            <input type="number" class="form-control form-control-dark fw-bold fs-5" id="auditNewStock" required min="0" placeholder="Nhập số tồn kho...">
+                            <label class="form-label small text-slate-muted fw-semibold">Số lượng tồn kho thực tế mới:</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control form-control-dark fw-bold fs-5" id="auditNewStock" required min="0" placeholder="Nhập số tồn kho...">
+                                <button type="button" class="btn btn-outline-info btn-sm fw-bold" onclick="adjustAuditStock(10)">+10</button>
+                                <button type="button" class="btn btn-outline-info btn-sm fw-bold" onclick="adjustAuditStock(50)">+50</button>
+                            </div>
                         </div>
 
                         <div class="mb-4">
@@ -313,45 +341,45 @@
                     <form id="addProductForm" onsubmit="submitAddProduct(event)">
                         
                         <div class="mb-3">
-                            <label class="form-label small text-secondary fw-semibold">Tên mặt hàng (*):</label>
+                            <label class="form-label small text-slate-muted fw-semibold">Tên mặt hàng (*):</label>
                             <input type="text" class="form-control form-control-dark" id="newProdName" required placeholder="Ví dụ: Nước ngọt Coca-Cola 320ml">
                         </div>
 
                         <div class="row g-2 mb-3">
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Mã SKU (*):</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Mã SKU (*):</label>
                                 <input type="text" class="form-control form-control-dark text-uppercase" id="newProdSku" required placeholder="Ví dụ: COCA-320ML">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Nhóm danh mục:</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Nhóm danh mục:</label>
                                 <input type="text" class="form-control form-control-dark" id="newProdCategory" placeholder="Đồ uống / Lương thực..." value="Đồ uống">
                             </div>
                         </div>
 
                         <div class="row g-2 mb-3">
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Đơn vị tính:</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Đơn vị tính:</label>
                                 <input type="text" class="form-control form-control-dark" id="newProdUnit" placeholder="Lon, Chai, Hộp..." value="Lon">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Giá bán lẻ niêm yết (₫):</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Giá bán lẻ niêm yết (₫):</label>
                                 <input type="number" class="form-control form-control-dark" id="newProdPrice" required min="1000" step="1000" value="12000">
                             </div>
                         </div>
 
                         <div class="row g-2 mb-3">
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Số lượng nhập ban đầu:</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Số lượng nhập ban đầu:</label>
                                 <input type="number" class="form-control form-control-dark fw-bold text-warning" id="newProdStock" required min="1" value="50">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small text-secondary fw-semibold">Ngưỡng cảnh báo cạn kiệt:</label>
+                                <label class="form-label small text-slate-muted fw-semibold">Ngưỡng cảnh báo cạn kiệt:</label>
                                 <input type="number" class="form-control form-control-dark text-danger" id="newProdThreshold" required min="1" value="10">
                             </div>
                         </div>
 
                         <div class="mb-4">
-                            <label class="form-label small text-secondary fw-semibold">Icon hiển thị:</label>
+                            <label class="form-label small text-slate-muted fw-semibold">Icon hiển thị:</label>
                             <select class="form-select form-select-dark" id="newProdIcon">
                                 <option value="fa-box">📦 fa-box (Hộp chung)</option>
                                 <option value="fa-bottle-water">🍾 fa-bottle-water (Chai nước/Sữa)</option>
@@ -374,6 +402,9 @@
         </div>
     </div>
 
+    <!-- Toast Notification Container -->
+    <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" style="z-index: 1090;"></div>
+
     <!-- Bootstrap 5 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -388,16 +419,60 @@
             setInterval(loadAIPredictions, 15000);
         });
 
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const icon = type === 'success'
+                ? '<i class="fa-solid fa-circle-check text-success me-2"></i>'
+                : type === 'warning'
+                    ? '<i class="fa-solid fa-triangle-exclamation text-warning me-2"></i>'
+                    : '<i class="fa-solid fa-circle-xmark text-danger me-2"></i>';
+            const borderClass = type === 'success' ? 'border-success' : type === 'warning' ? 'border-warning' : 'border-danger';
+
+            const toastEl = document.createElement('div');
+            toastEl.className = `toast toast-dark ${borderClass} shadow-lg mb-2`;
+            toastEl.setAttribute('role', 'alert');
+            toastEl.innerHTML = `
+                <div class="toast-header bg-transparent text-white border-bottom border-secondary">
+                    ${icon}
+                    <strong class="me-auto">${type === 'success' ? 'Hệ Thống AI Server' : 'Thông Báo'}</strong>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+                </div>
+                <div class="toast-body small">${escapeHtml(message)}</div>
+            `;
+            container.appendChild(toastEl);
+            const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
+            toast.show();
+            toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+        }
+
+        function adjustAuditStock(delta) {
+            const input = document.getElementById('auditNewStock');
+            const current = parseInt(input.value || 0);
+            input.value = Math.max(0, current + delta);
+        }
+
         function formatCurrency(num) {
             return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
         }
 
         async function refreshDashboard() {
+            const icon = document.getElementById('adminRefreshIcon');
+            if (icon) icon.classList.add('fa-spin');
             await Promise.all([
                 loadAIPredictions(),
                 loadRecentOrders(),
                 loadProductDropdown()
             ]);
+            if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 400);
         }
 
         async function loadProductDropdown() {
@@ -408,6 +483,7 @@
                 if (result.status === 'success' && result.data) {
                     cachedProducts = result.data;
                     const select = document.getElementById('auditProductId');
+                    const prevVal = select.value;
                     select.innerHTML = '<option value="">-- Chọn sản phẩm cần kiểm kê --</option>';
 
                     cachedProducts.forEach(p => {
@@ -416,6 +492,10 @@
                         opt.textContent = `${p.product_name} (Hiện có: ${p.current_stock} ${p.unit})`;
                         select.appendChild(opt);
                     });
+
+                    if (prevVal && cachedProducts.some(p => String(p.id) === String(prevVal))) {
+                        select.value = prevVal;
+                    }
 
                     // Cập nhật thẻ tổng số mặt hàng
                     document.getElementById('kpiTotalProducts').textContent = cachedProducts.length;
@@ -457,7 +537,7 @@
                     const banner = document.getElementById('criticalAlertBanner');
                     if (alertItems.length > 0) {
                         banner.classList.remove('d-none');
-                        const names = alertItems.map(a => `${a.product_name} (còn ~${a.days_remaining} ngày)`).join(', ');
+                        const names = alertItems.map(a => `${escapeHtml(a.product_name)} (còn ~${a.days_remaining} ngày)`).join(', ');
                         document.getElementById('criticalAlertText').innerHTML = `Khẩn cấp: <b>${names}</b> đang cạn kiệt nhanh chóng. Vui lòng lập kế hoạch nhập hàng!`;
                     } else {
                         banner.classList.add('d-none');
@@ -473,7 +553,7 @@
         function renderAITable(predictions) {
             const tbody = document.getElementById('aiPredictionTable');
             if (!predictions || predictions.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Chưa có dữ liệu sản phẩm trong kho.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-slate-muted">Chưa có dữ liệu sản phẩm trong kho.</td></tr>`;
                 return;
             }
 
@@ -481,28 +561,34 @@
             predictions.forEach(p => {
                 const isAlert = p.is_alert;
                 const badge = isAlert 
-                    ? `<span class="badge-alert"><i class="fa-solid fa-triangle-exclamation me-1"></i> BÁO ĐỘNG</span>`
-                    : `<span class="badge-safe"><i class="fa-solid fa-check-circle me-1"></i> AN TOÀN</span>`;
+                    ? `<span class="badge-alert text-nowrap d-inline-block"><i class="fa-solid fa-triangle-exclamation me-1"></i> BÁO ĐỘNG</span>`
+                    : `<span class="badge-safe text-nowrap d-inline-block"><i class="fa-solid fa-check-circle me-1"></i> AN TOÀN</span>`;
 
-                const daysHtml = isAlert
-                    ? `<span class="text-danger fw-bold fs-6">⏳ Còn ${p.days_remaining} ngày</span>`
-                    : `<span class="text-success fw-bold">Còn ~${p.days_remaining} ngày</span>`;
+                let daysHtml;
+                if (isAlert) {
+                    daysHtml = `<span class="text-danger fw-bold fs-6 text-nowrap">⏳ Còn ${p.days_remaining} ngày</span>`;
+                } else if (Number(p.days_remaining) >= 999) {
+                    daysHtml = `<span class="text-info fw-semibold text-nowrap">Ổn định</span>`;
+                } else {
+                    daysHtml = `<span class="text-success fw-bold text-nowrap">Còn ~${p.days_remaining} ngày</span>`;
+                }
 
                 const tr = document.createElement('tr');
+                if (isAlert) tr.className = 'row-alert-highlight';
                 tr.innerHTML = `
                     <td>
-                        <div class="fw-bold">${p.product_name}</div>
-                        <div class="small text-secondary">SKU: <code>${p.sku}</code></div>
+                        <div class="fw-bold">${escapeHtml(p.product_name)}</div>
+                        <div class="small text-slate-muted">SKU: <code>${escapeHtml(p.sku)}</code></div>
                     </td>
-                    <td><span class="fs-6 fw-bold">${p.current_stock}</span> <small class="text-secondary">${p.unit}</small></td>
-                    <td><span class="fw-semibold text-warning">${p.burn_rate}</span> <small class="text-secondary">${p.unit}/ngày</small></td>
+                    <td class="text-nowrap"><span class="fs-6 fw-bold">${p.current_stock}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}</small></td>
+                    <td class="text-nowrap"><span class="fw-semibold text-warning">${p.burn_rate}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}/ngày</small></td>
                     <td>${daysHtml}</td>
-                    <td class="text-secondary small">${p.stockout_date}</td>
-                    <td><span class="badge bg-dark border border-secondary text-info">R² = ${p.r2_score}</span></td>
+                    <td class="text-slate-muted small text-nowrap">${escapeHtml(p.stockout_date)}</td>
+                    <td class="text-nowrap"><span class="badge bg-dark border border-secondary text-info">R² = ${p.r2_score}</span></td>
                     <td>${badge}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline-primary" onclick="sendAlertManual(${p.product_id})" title="Bắn cảnh báo qua Telegram ngay">
-                            <i class="fa-brands fa-telegram"></i> Gửi API
+                        <button class="btn btn-sm btn-outline-primary text-nowrap" onclick="sendAlertManual(${p.product_id}, this)" title="Bắn cảnh báo qua Telegram ngay">
+                            <i class="fa-brands fa-telegram me-1"></i> Gửi API
                         </button>
                     </td>
                 `;
@@ -528,7 +614,7 @@
         function renderOrdersTable(orders) {
             const tbody = document.getElementById('liveOrdersTable');
             if (!orders || orders.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Chưa có đơn hàng nào phát sinh từ Web Client.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh từ Web Client.</td></tr>`;
                 return;
             }
 
@@ -536,13 +622,13 @@
             orders.forEach(o => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td><code>${o.order_code}</code></td>
-                    <td class="fw-bold">${o.customer_name}</td>
-                    <td class="text-secondary">${o.customer_phone || 'Không có'}</td>
-                    <td><span class="badge bg-primary bg-opacity-25 text-primary border border-primary">${o.product_name}</span></td>
-                    <td class="fw-bold text-warning">${o.quantity} ${o.unit}</td>
-                    <td class="fw-bold text-success">${formatCurrency(o.total_price)}</td>
-                    <td class="text-secondary small">${o.created_at}</td>
+                    <td class="text-nowrap"><code>${escapeHtml(o.order_code)}</code></td>
+                    <td class="fw-bold">${escapeHtml(o.customer_name)}</td>
+                    <td class="text-slate-muted text-nowrap">${escapeHtml(o.customer_phone || 'Không có')}</td>
+                    <td><span class="badge bg-primary bg-opacity-25 text-primary border border-primary">${escapeHtml(o.product_name)}</span></td>
+                    <td class="fw-bold text-warning text-nowrap">${o.quantity} ${escapeHtml(o.unit)}</td>
+                    <td class="fw-bold text-success text-nowrap">${formatCurrency(o.total_price)}</td>
+                    <td class="text-slate-muted small text-nowrap">${escapeHtml(o.created_at)}</td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -571,15 +657,15 @@
                 btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê & Kích Hoạt AI`;
 
                 if (res.status === 'success') {
-                    alert("Cập nhật kiểm kê thành công! Mô hình AI đã tính toán lại chuỗi thời gian.");
+                    showToast("Cập nhật kiểm kê thành công! Mô hình AI đã tính toán lại chuỗi thời gian.", "success");
                     refreshDashboard();
                 } else {
-                    alert("Lỗi: " + res.message);
+                    showToast("Lỗi: " + res.message, "error");
                 }
             } catch (err) {
                 btn.disabled = false;
                 btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê & Kích Hoạt AI`;
-                alert("Lỗi: " + err);
+                showToast("Lỗi kết nối: " + err, "error");
             }
         }
 
@@ -611,24 +697,24 @@
                 btn.innerHTML = `<i class="fa-solid fa-check me-1"></i> Xác Nhận Thêm Sản Phẩm`;
 
                 if (res.status === 'success') {
-                    alert("🎉 Thêm mặt hàng mới vào kho thành công!");
+                    showToast(`Thêm mặt hàng "${payload.product_name}" vào kho thành công!`, "success");
                     document.getElementById('addProductForm').reset();
                     const modalEl = document.getElementById('addProductModal');
                     const modal = bootstrap.Modal.getInstance(modalEl);
                     if (modal) modal.hide();
                     refreshDashboard();
                 } else {
-                    alert("Lỗi: " + res.message);
+                    showToast("Lỗi: " + res.message, "error");
                 }
             } catch (err) {
                 btn.disabled = false;
                 btn.innerHTML = `<i class="fa-solid fa-check me-1"></i> Xác Nhận Thêm Sản Phẩm`;
-                alert("Lỗi kết nối máy chủ: " + err);
+                showToast("Lỗi kết nối máy chủ: " + err, "error");
             }
         }
 
-        async function triggerAIScan() {
-            const btn = event.target;
+        async function triggerAIScan(btn) {
+            if (!btn) return;
             btn.disabled = true;
             const originalText = btn.innerHTML;
             btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> AI Đang Quét...`;
@@ -640,27 +726,39 @@
                 btn.innerHTML = originalText;
 
                 if (res.status === 'success') {
-                    alert(`AI đã quét xong ${res.total_products} sản phẩm. Đã phát hiện ${res.alerts_detected} cảnh báo và bắn ${res.alerts_sent} thông báo qua Telegram!`);
+                    showToast(`AI đã quét ${res.total_products} sản phẩm: phát hiện ${res.alerts_detected} cảnh báo và bắn ${res.alerts_sent} thông báo Telegram!`, "success");
                     refreshDashboard();
+                } else {
+                    showToast("Lỗi khi quét AI: " + (res.message || "Không rõ nguyên nhân"), "error");
                 }
             } catch (err) {
                 btn.disabled = false;
                 btn.innerHTML = originalText;
-                alert("Lỗi khi chạy AI: " + err);
+                showToast("Lỗi khi chạy AI: " + err, "error");
             }
         }
 
-        async function sendAlertManual(productId) {
+        async function sendAlertManual(productId, btn) {
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span>`;
+            }
             try {
                 const response = await fetch(`/api/ai/alert-product/${productId}`, { method: 'POST' });
                 const res = await response.json();
                 if (res.status === 'success') {
-                    alert("Đã gửi cảnh báo thành công qua Telegram API!");
+                    showToast("Đã gửi cảnh báo thành công qua Telegram API!", "success");
                 } else {
-                    alert("Không thể gửi: " + res.message);
+                    showToast("Không thể gửi Telegram: " + res.message, "warning");
                 }
             } catch (e) {
-                alert("Lỗi: " + e);
+                showToast("Lỗi kết nối: " + e, "error");
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                }
             }
         }
     </script>
