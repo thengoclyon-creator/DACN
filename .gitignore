@@ -1,0 +1,23 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Python environments and generated files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local data, databases, and logs
+data/*.db
+data/incoming/*
+!data/incoming/.gitkeep
+logs/*
+!logs/.gitkeep
+*.log
+
+# Editor and test caches
+.vscode/
+.pytest_cache/
+.mypy_cache/

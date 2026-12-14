@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1020" width="100%" height="100%" style="background:#0b1120; font-family:'Segoe UI', Arial, sans-serif;">
+  <defs>
+    <!-- Hiệu ứng đổ bóng -->
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    
+    <!-- Đầu mũi tên -->
+    <marker id="arrowHead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#38bdf8" />
+    </marker>
+  </defs>
+
+  <!-- TIÊU ĐỀ CHÍNH -->
+  <g transform="translate(550, 50)" text-anchor="middle">
+    <text font-size="28" font-weight="900" fill="#38bdf8" letter-spacing="1">SƠ ĐỒ NGUYÊN LÝ HOẠT ĐỘNG CỦA ĐỒ ÁN</text>
+    <text y="32" font-size="15" font-weight="600" fill="#94a3b8">HỆ THỐNG AI DỰ ĐOÁN DỮ LIỆU &amp; CẢNH BÁO SỚM TỰ ĐỘNG QUA API</text>
+    <line x1="-480" y1="52" x2="480" y2="52" stroke="#1e293b" stroke-width="2"/>
+  </g>
+
+  <!-- ================= BƯỚC 1: WEB CLIENT ================= -->
+  <g transform="translate(80, 130)">
+    <rect width="940" height="125" rx="16" fill="#1e293b" stroke="#3b82f6" stroke-width="2" filter="url(#cardShadow)"/>
+    <!-- Vạch màu bên trái -->
+    <rect width="8" height="125" rx="4" fill="#3b82f6"/>
+    <!-- Số thứ tự -->
+    <rect x="25" y="40" width="45" height="45" rx="10" fill="#3b82f6"/>
+    <text x="47.5" y="70" font-size="22" font-weight="900" fill="#ffffff" text-anchor="middle">1</text>
+    <!-- Icon -->
+    <text x="100" y="72" font-size="34">🛒</text>
+    <!-- Nội dung chữ -->
+    <text x="155" y="48" font-size="18" font-weight="800" fill="#60a5fa">BƯỚC 1: KHÁCH HÀNG MUA HÀNG (WEB CLIENT :5000)</text>
+    <text x="155" y="74" font-size="14" fill="#cbd5e1">• Người dùng truy cập Web Client xem lượng hàng tồn thực tế và giá bán lẻ niêm yết.</text>
+    <text x="155" y="96" font-size="14" fill="#cbd5e1">• Khi nhấn "Mua ngay", ứng dụng gửi gói tin HTTP POST chứa thông tin đơn hàng tới máy chủ.</text>
+  </g>
+
+  <!-- MŨI TÊN 1 -> 2 -->
+  <line x1="550" y1="260" x2="550" y2="295" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowHead)"/>
+
+  <!-- ================= BƯỚC 2: MYSQL DATABASE ================= -->
+  <g transform="translate(80, 305)">
+    <rect width="940" height="125" rx="16" fill="#1e293b" stroke="#10b981" stroke-width="2" filter="url(#cardShadow)"/>
+    <rect width="8" height="125" rx="4" fill="#10b981"/>
+    <rect x="25" y="40" width="45" height="45" rx="10" fill="#10b981"/>
+    <text x="47.5" y="70" font-size="22" font-weight="900" fill="#ffffff" text-anchor="middle">2</text>
+    <text x="100" y="72" font-size="34">🗄️</text>
+    <text x="155" y="48" font-size="18" font-weight="800" fill="#34d399">BƯỚC 2: CẬP NHẬT CƠ SỞ DỮ LIỆU MYSQL (PORT 3307)</text>
+    <text x="155" y="74" font-size="14" fill="#cbd5e1">• Máy chủ Flask nhận đơn hàng, ghi nhận thông tin khách mua vào bảng orders.</text>
+    <text x="155" y="96" font-size="14" fill="#cbd5e1">• Tự động trừ số lượng tồn kho và lưu vết biến động theo thời gian vào bảng stock_history.</text>
+  </g>
+
+  <!-- MŨI TÊN 2 -> 3 -->
+  <line x1="550" y1="435" x2="550" y2="470" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowHead)"/>
+
+  <!-- ================= BƯỚC 3: AI ENGINE ================= -->
+  <g transform="translate(80, 480)">
+    <rect width="940" height="135" rx="16" fill="#1e293b" stroke="#8b5cf6" stroke-width="2" filter="url(#cardShadow)"/>
+    <rect width="8" height="135" rx="4" fill="#8b5cf6"/>
+    <rect x="25" y="45" width="45" height="45" rx="10" fill="#8b5cf6"/>
+    <text x="47.5" y="75" font-size="22" font-weight="900" fill="#ffffff" text-anchor="middle">3</text>
+    <text x="100" y="78" font-size="34">🧠</text>
+    <text x="155" y="46" font-size="18" font-weight="800" fill="#a78bfa">BƯỚC 3: MÁY HỌC AI DỰ BÁO CẠN KIỆT (PANDAS &amp; SCIKIT-LEARN)</text>
+    <text x="155" y="72" font-size="14" fill="#cbd5e1">• Pandas: Làm sạch dữ liệu, khử nhiễu và chuẩn hóa chu kỳ ngày (tránh chia số giây).</text>
+    <text x="155" y="94" font-size="14" fill="#cbd5e1">• Scikit-Learn: Khớp phương trình hồi quy y = ax + b, tính Burn Rate và tìm mốc Count = 0.</text>
+    <text x="155" y="116" font-size="14" font-weight="700" fill="#f87171">• Kích hoạt cảnh báo khi: Số ngày còn lại ≤ 3 ngày VÀ tồn kho thực tế chạm vùng nguy hiểm.</text>
+  </g>
+
+  <!-- MŨI TÊN 3 -> 4 -->
+  <line x1="550" y1="620" x2="550" y2="655" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowHead)"/>
+
+  <!-- ================= BƯỚC 4: TELEGRAM API ================= -->
+  <g transform="translate(80, 665)">
+    <rect width="940" height="125" rx="16" fill="#1e293b" stroke="#f59e0b" stroke-width="2" filter="url(#cardShadow)"/>
+    <rect width="8" height="125" rx="4" fill="#f59e0b"/>
+    <rect x="25" y="40" width="45" height="45" rx="10" fill="#f59e0b"/>
+    <text x="47.5" y="70" font-size="22" font-weight="900" fill="#ffffff" text-anchor="middle">4</text>
+    <text x="100" y="72" font-size="34">📡</text>
+    <text x="155" y="48" font-size="18" font-weight="800" fill="#fbbf24">BƯỚC 4: BẮN CẢNH BÁO SỚM QUA RESTFUL API HTTPS (TLS 1.3)</text>
+    <text x="155" y="74" font-size="14" fill="#cbd5e1">• Tự xây dựng HTTP Client đóng gói JSON, thiết lập Headers và POST tới Telegram Bot API.</text>
+    <text x="155" y="96" font-size="14" fill="#cbd5e1">• Cơ chế Phục hồi mạng (Resilience): Tự động thử lại khi rớt mạng hoặc gặp lỗi Rate Limit (429).</text>
+  </g>
+
+  <!-- MŨI TÊN 4 -> 5 -->
+  <line x1="550" y1="795" x2="550" y2="830" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowHead)"/>
+
+  <!-- ================= BƯỚC 5: QUẢN LÝ & WEBHOOK ================= -->
+  <g transform="translate(80, 840)">
+    <rect width="940" height="125" rx="16" fill="#1e293b" stroke="#ef4444" stroke-width="2" filter="url(#cardShadow)"/>
+    <rect width="8" height="125" rx="4" fill="#ef4444"/>
+    <rect x="25" y="40" width="45" height="45" rx="10" fill="#ef4444"/>
+    <text x="47.5" y="70" font-size="22" font-weight="900" fill="#ffffff" text-anchor="middle">5</text>
+    <text x="100" y="72" font-size="34">📲</text>
+    <text x="155" y="48" font-size="18" font-weight="800" fill="#f87171">BƯỚC 5: QUẢN LÝ NHẬN TIN &amp; PHẢN HỒI HAI CHIỀU (WEBHOOK)</text>
+    <text x="155" y="74" font-size="14" fill="#cbd5e1">• Điện thoại Telegram reo chuông nhận cảnh báo chi tiết kèm nút bấm "✅ Tiếp nhận cảnh báo".</text>
+    <text x="155" y="96" font-size="14" fill="#cbd5e1">• Quản lý click nút -> Webhook truyền tín hiệu về Flask -> Cập nhật bảng alert_logs trong MySQL.</text>
+  </g>
+
+  <!-- CHÂN TRANG SƠ ĐỒ -->
+  <text x="90" y="995" font-size="12" fill="#64748b">Hệ Thống Đồ Án Chuyên Ngành: Tích Hợp AI Dự Đoán &amp; Cảnh Báo Sớm API Khép Kín</text>
+  <text x="1010" y="995" font-size="12" fill="#64748b" text-anchor="end">Cơ Chế Tự Động Hóa Thời Gian Thực 100%</text>
+</svg>
+

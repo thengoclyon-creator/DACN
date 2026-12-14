@@ -1,0 +1,34 @@
+product_id,sku,product_name,category,unit,min_threshold,record_timestamp,stock_count,notes
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-06 08:00:00,120,Kiểm kê đầu tuần
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-07 08:00:00,107,Xuất lẻ
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-08 08:00:00,96,Xuất lẻ
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-09 08:00:00,83,Xuất buôn
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-10 08:00:00,70,Xuất lẻ
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-11 08:00:00,58,Xuất lẻ
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-12 08:00:00,45,Kiểm kê cuối ngày
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-13 08:00:00,32,Tồn kho hiện tại
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-06 08:00:00,120,Nhập hàng
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-07 08:00:00,105,Xuất quầy
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-08 08:00:00,92,Xuất phòng khám
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-09 08:00:00,76,Xuất quầy
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-10 08:00:00,60,Xuất quầy
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-11 08:00:00,46,Xuất quầy
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-12 08:00:00,31,Xuất quầy
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-13 08:00:00,18,Tồn kho hiện tại
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-06 08:00:00,245,Nhập kho
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-07 08:00:00,240,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-08 08:00:00,234,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-09 08:00:00,230,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-10 08:00:00,224,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-11 08:00:00,219,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-12 08:00:00,215,Xuất lẻ
+3,SUA-TUOI-1L,Sữa tươi tiệt trùng Vinamilk 100% 1L,Thực phẩm,Hộp,30,2026-11-13 08:00:00,210,Tồn kho hiện tại
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-06 08:00:00,58,Đầu kỳ
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-07 08:00:00,55,Xuất quán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-08 08:00:00,52,Xuất quán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-09 08:00:00,50,Xuất bán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-10 08:00:00,47,Xuất quán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-11 08:00:00,44,Xuất bán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-12 08:00:00,42,Xuất quán
+4,CA-PHE-ROBUSTA,Cà phê nguyên chất Robusta Đắk Lắk,Đồ uống,Gói,10,2026-11-13 08:00:00,40,Tồn kho hiện tại
+

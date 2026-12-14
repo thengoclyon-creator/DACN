@@ -1,0 +1,19 @@
+# Thư viện xử lý dữ liệu và AI
+pandas>=2.2.0
+scikit-learn>=1.4.0
+numpy>=1.26.0
+
+# Thư viện giao tiếp Mạng và API
+requests>=2.31.0
+urllib3>=2.2.0
+
+# Thư viện Cơ sở dữ liệu
+mysql-connector-python>=8.3.0
+
+# Thư viện Tự động hóa và Webhook
+watchdog>=4.0.0
+flask>=3.0.0
+
+# Cấu hình môi trường
+python-dotenv>=1.0.1
+

@@ -1,0 +1,4 @@
+product_id,sku,product_name,category,unit,min_threshold,record_timestamp,stock_count,notes
+2,KHAU-TRANG-N95,Khẩu trang y tế kháng khuẩn N95,Y tế,Hộp,15,2026-11-13 14:00:00,8,Xuất bán gấp cho bệnh viện - sắp cạn kiệt!
+1,GAO-ST25,Gạo thơm ST25 Ông Cua (Túi 5kg),Lương thực,Túi,20,2026-11-13 14:00:00,18,Xuất kho bán sỉ - chạm ngưỡng báo động!
+

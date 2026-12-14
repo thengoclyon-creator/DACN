@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartStore - Cửa Hàng Tiện Lợi Thông Minh</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome 6 -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            min-height: 100vh;
+        }
+        .navbar-brand {
+            font-weight: 800;
+            color: #2563eb !important;
+            letter-spacing: -0.5px;
+        }
+        .hero-section {
+            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+            color: white;
+            border-radius: 20px;
+            padding: 35px 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.3);
+        }
+        .product-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            transition: all 0.25s ease;
+            background: white;
+            overflow: hidden;
+        }
+        .product-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 16px 24px -4px rgba(0, 0, 0, 0.08);
+            border-color: #93c5fd;
+        }
+        .product-icon-wrap {
+            height: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f1f5f9;
+            color: #2563eb;
+            font-size: 3.2rem;
+            position: relative;
+        }
+        .badge-stock {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+        }
+        .price-tag {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .btn-buy {
+            background: #2563eb;
+            color: white;
+            font-weight: 600;
+            border-radius: 10px;
+            padding: 8px 16px;
+            transition: all 0.2s;
+        }
+        .btn-buy:hover {
+            background: #1d4ed8;
+            color: white;
+        }
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            background: rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 30px;
+        }
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Navigation -->
+    <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top py-3">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+                <i class="fa-solid fa-cart-shopping fs-3"></i>
+                <span>SmartStore <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 fw-semibold">Client Web</span></span>
+            </a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="badge bg-light text-secondary border px-3 py-2">
+                    <i class="fa-solid fa-wifi text-success me-1"></i> Máy chủ trực tuyến
+                </span>
+                <a href="/admin" target="_blank" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 rounded-pill">
+                    <i class="fa-solid fa-server me-1"></i> Mở Trang Quản Trị Server
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="container py-4">
+        
+        <!-- Hero Section -->
+        <div class="hero-section">
+            <div class="row align-items-center">
+                <div class="col-lg-8">
+                    <div class="live-badge mb-3">
+                        <span class="pulse-dot"></span> Tồn kho thời gian thực - Kết nối AI giám sát
+                    </div>
+                    <h1 class="h2 fw-bold mb-2">Cửa Hàng Mua Sắm Tiện Lợi Trực Tuyến</h1>
+                    <p class="lead fs-6 mb-0 text-white-50">
+                        Đặt mua hàng hóa ngay - Máy chủ sẽ tự động trừ kho, kích hoạt thuật toán AI phân tích tốc độ tiêu thụ và cảnh báo sớm hết hàng qua Telegram!
+                    </p>
+                </div>
+                <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+                    <button class="btn btn-light fw-bold px-4 py-2 text-primary shadow-sm rounded-pill" id="btnRefresh" onclick="handleManualRefresh()">
+                        <i class="fa-solid fa-rotate me-1" id="refreshIcon"></i> Làm mới tồn kho
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast / Alert Notification Box -->
+        <div id="notificationAlert" class="alert alert-dismissible fade show d-none shadow-sm" role="alert">
+            <div id="notificationContent"></div>
+            <button type="button" class="btn-close" onclick="hideNotification()"></button>
+        </div>
+
+        <!-- Section Header with Search -->
+        <div class="row align-items-center mb-4">
+            <div class="col-md-6">
+                <h4 class="fw-bold mb-1">
+                    <i class="fa-solid fa-boxes-stacked text-primary me-2"></i>Danh Sách Sản Phẩm Trong Kho
+                </h4>
+                <div class="text-muted small" id="productCountBadge">Đang kết nối cơ sở dữ liệu...</div>
+            </div>
+            <div class="col-md-6 mt-3 mt-md-0">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" id="searchInput" placeholder="Tìm kiếm mặt hàng..." oninput="filterProducts()">
+                </div>
+            </div>
+        </div>
+
+        <!-- Product Grid -->
+        <div class="row g-4" id="productGrid">
+            <div class="col-12 text-center py-5">
+                <div class="spinner-border text-primary" role="status"></div>
+                <div class="mt-2 text-muted fw-semibold">Đang tải danh sách hàng hóa từ máy chủ...</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Purchase Modal -->
+    <div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header bg-light border-0 py-3">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-basket-shopping text-primary me-2"></i>Xác Nhận Đặt Mua Hàng
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-3 mb-3">
+                        <div id="modalProductIcon" class="fs-1 text-primary"></div>
+                        <div>
+                            <h6 id="modalProductName" class="fw-bold mb-1">Tên sản phẩm</h6>
+                            <div class="small text-muted">
+                                Mã SKU: <code id="modalProductSku">SKU</code> | Đơn vị: <span id="modalProductUnit">Cái</span>
+                            </div>
+                            <div class="fw-bold text-primary mt-1" id="modalProductPrice">0 ₫</div>
+                        </div>
+                    </div>
+
+                    <form id="orderForm" onsubmit="submitOrder(event)">
+                        <input type="hidden" id="modalProductId">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Họ và tên người mua</label>
+                            <input type="text" class="form-control" id="customerName" required placeholder="Ví dụ: Nguyễn Văn A" value="Nguyễn Văn A">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Số điện thoại liên hệ</label>
+                            <input type="tel" class="form-control" id="customerPhone" required placeholder="Ví dụ: 0912345678" value="0988776655">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small d-flex justify-content-between">
+                                <span>Số lượng mua:</span>
+                                <span class="text-danger fw-bold" id="modalAvailableStock">Kho còn: 0</span>
+                            </label>
+                            <div class="input-group">
+                                <button class="btn btn-outline-secondary" type="button" onclick="adjustQty(-1)"><i class="fa-solid fa-minus"></i></button>
+                                <input type="number" class="form-control text-center fw-bold fs-5" id="orderQuantity" value="5" min="1" required onchange="calculateTotal()">
+                                <button class="btn btn-outline-secondary" type="button" onclick="adjustQty(1)"><i class="fa-solid fa-plus"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-primary bg-opacity-10 rounded-3 mb-4 d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold text-secondary">Tổng thanh toán:</span>
+                            <span class="fs-4 fw-bold text-primary" id="modalTotalPrice">0 ₫</span>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold rounded-3" id="btnSubmitOrder">
+                                <i class="fa-solid fa-check-circle me-1"></i> Xác Nhận Mua Hàng
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        let allProducts = [];
+        let selectedProduct = null;
+        let orderModal = null;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            orderModal = new bootstrap.Modal(document.getElementById('orderModal'));
+            loadProducts();
+            // Tự động làm mới mỗi 8 giây
+            setInterval(loadProducts, 8000);
+        });
+
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
+        }
+
+        async function handleManualRefresh() {
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('fa-spin');
+            await loadProducts();
+            setTimeout(() => {
+                icon.classList.remove('fa-spin');
+            }, 600);
+        }
+
+        async function loadProducts() {
+            try {
+                const response = await fetch('/api/products');
+                const result = await response.json();
+                
+                if (result.status === 'success') {
+                    allProducts = result.data || [];
+                    filterProducts();
+                    document.getElementById('productCountBadge').textContent = `Tổng cộng: ${allProducts.length} mặt hàng đang bày bán`;
+                }
+            } catch (err) {
+                console.error("Lỗi khi tải sản phẩm:", err);
+                document.getElementById('productGrid').innerHTML = `
+                    <div class="col-12 text-center py-5">
+                        <div class="text-danger fs-3"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <div class="mt-2 text-danger fw-bold">Không thể kết nối máy chủ!</div>
+                        <button class="btn btn-outline-primary btn-sm mt-3" onclick="loadProducts()">Thử lại</button>
+                    </div>
+                `;
+            }
+        }
+
+        function filterProducts() {
+            const term = (document.getElementById('searchInput')?.value || '').toLowerCase();
+            const filtered = allProducts.filter(p => 
+                p.product_name.toLowerCase().includes(term) || 
+                p.sku.toLowerCase().includes(term) ||
+                (p.category && p.category.toLowerCase().includes(term))
+            );
+            renderGrid(filtered);
+        }
+
+        function renderGrid(products) {
+            const grid = document.getElementById('productGrid');
+            if (!products || products.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-12 text-center py-5 text-muted">
+                        <i class="fa-solid fa-box-open fs-1 text-secondary mb-2"></i>
+                        <div>Chưa có mặt hàng nào. Bạn có thể sang trang <b>Admin</b> để thêm sản phẩm mới!</div>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = '';
+            products.forEach(p => {
+                const stock = parseInt(p.current_stock || 0);
+                const min = parseInt(p.min_threshold || 10);
+
+                let badgeClass = 'bg-success text-white';
+                let badgeText = `Còn: ${stock} ${p.unit}`;
+
+                if (stock <= 0) {
+                    badgeClass = 'bg-secondary text-white';
+                    badgeText = 'Hết hàng';
+                } else if (stock <= min) {
+                    badgeClass = 'bg-danger text-white shadow-sm';
+                    badgeText = `🚨 Sắp hết: Chỉ còn ${stock} ${p.unit}!`;
+                } else if (stock <= min + 15) {
+                    badgeClass = 'bg-warning text-dark';
+                    badgeText = `Còn ít: ${stock} ${p.unit}`;
+                }
+
+                const icon = p.image_icon || 'fa-box';
+
+                const cardHtml = `
+                    <div class="col-md-6 col-lg-3">
+                        <div class="product-card h-100 d-flex flex-column">
+                            <div class="product-icon-wrap">
+                                <span class="badge ${badgeClass} badge-stock">
+                                    ${badgeText}
+                                </span>
+                                <i class="fa-solid ${icon}"></i>
+                            </div>
+                            <div class="p-3 d-flex flex-column flex-grow-1">
+                                <div class="badge bg-light text-muted border align-self-start mb-2">${p.category || 'Khác'}</div>
+                                <h5 class="fw-bold text-dark mb-1">${p.product_name}</h5>
+                                <div class="small text-muted mb-3">Mã SKU: <code>${p.sku}</code></div>
+                                
+                                <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="small text-muted">Giá niêm yết</div>
+                                        <div class="price-tag">${formatCurrency(p.price)}</div>
+                                    </div>
+                                    <button class="btn btn-buy px-3" onclick="openOrderModal(${p.id})" ${stock <= 0 ? 'disabled' : ''}>
+                                        <i class="fa-solid fa-cart-shopping me-1"></i> Mua
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.innerHTML += cardHtml;
+            });
+        }
+
+        function openOrderModal(productId) {
+            selectedProduct = allProducts.find(p => p.id === productId);
+            if (!selectedProduct) return;
+
+            document.getElementById('modalProductId').value = selectedProduct.id;
+            document.getElementById('modalProductName').textContent = selectedProduct.product_name;
+            document.getElementById('modalProductSku').textContent = selectedProduct.sku;
+            document.getElementById('modalProductUnit').textContent = selectedProduct.unit;
+            document.getElementById('modalProductPrice').textContent = formatCurrency(selectedProduct.price);
+            document.getElementById('modalProductIcon').innerHTML = `<i class="fa-solid ${selectedProduct.image_icon || 'fa-box'}"></i>`;
+            document.getElementById('modalAvailableStock').textContent = `Kho còn: ${selectedProduct.current_stock} ${selectedProduct.unit}`;
+
+            const orderQtyInput = document.getElementById('orderQuantity');
+            orderQtyInput.max = selectedProduct.current_stock;
+            orderQtyInput.value = Math.min(5, Math.max(1, selectedProduct.current_stock));
+
+            calculateTotal();
+            orderModal.show();
+        }
+
+        function adjustQty(delta) {
+            const input = document.getElementById('orderQuantity');
+            let val = parseInt(input.value) || 1;
+            val += delta;
+            if (val < 1) val = 1;
+            if (selectedProduct && val > selectedProduct.current_stock) {
+                val = selectedProduct.current_stock;
+            }
+            input.value = val;
+            calculateTotal();
+        }
+
+        function calculateTotal() {
+            if (!selectedProduct) return;
+            const qty = parseInt(document.getElementById('orderQuantity').value) || 0;
+            const total = qty * selectedProduct.price;
+            document.getElementById('modalTotalPrice').textContent = formatCurrency(total);
+        }
+
+        async function submitOrder(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmitOrder');
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi máy chủ...`;
+
+            const payload = {
+                product_id: parseInt(document.getElementById('modalProductId').value),
+                customer_name: document.getElementById('customerName').value,
+                customer_phone: document.getElementById('customerPhone').value,
+                quantity: parseInt(document.getElementById('orderQuantity').value)
+            };
+
+            try {
+                const response = await fetch('/api/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const resData = await response.json();
+
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-check-circle me-1"></i> Xác Nhận Mua Hàng`;
+
+                if (resData.status === 'success') {
+                    orderModal.hide();
+                    
+                    let alertHtml = `
+                        <strong>🎉 Đặt mua thành công!</strong> Mã đơn: <code>${resData.order.order_code}</code><br>
+                        Bạn đã mua <b>${resData.order.quantity} ${resData.order.unit}</b> ${resData.order.product_name}.<br>
+                        <em>Tồn kho trên máy chủ đã được trừ: từ ${resData.order.old_stock} xuống còn <b>${resData.order.new_stock} ${resData.order.unit}</b>.</em>
+                    `;
+
+                    if (resData.ai_alert && resData.ai_alert.alert_triggered) {
+                        alertHtml += `
+                            <div class="mt-2 text-danger fw-bold">
+                                🚨 [AI SERVER KÍCH HOẠT]: Số lượng giảm nhanh làm mặt hàng chạm ngưỡng nguy cơ! AI đã tự động phát cảnh báo sớm tới Telegram người quản lý!
+                            </div>
+                        `;
+                    }
+
+                    showNotification(alertHtml, 'alert-success');
+                    loadProducts(); // Cập nhật lại giao diện
+                } else {
+                    alert("Lỗi: " + resData.message);
+                }
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-check-circle me-1"></i> Xác Nhận Mua Hàng`;
+                alert("Lỗi kết nối máy chủ: " + err);
+            }
+        }
+
+        function showNotification(html, className) {
+            const box = document.getElementById('notificationAlert');
+            box.className = `alert ${className} alert-dismissible fade show shadow-sm`;
+            document.getElementById('notificationContent').innerHTML = html;
+            box.classList.remove('d-none');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function hideNotification() {
+            document.getElementById('notificationAlert').classList.add('d-none');
+        }
+    </script>
+</body>
+</html>
