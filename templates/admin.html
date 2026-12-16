@@ -76,6 +76,14 @@
             padding: 6px 12px;
             border-radius: 20px;
         }
+        .badge-out-of-stock {
+            background: rgba(245, 158, 11, 0.22);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.55);
+            font-weight: 800;
+            padding: 6px 12px;
+            border-radius: 20px;
+        }
         .badge-safe {
             background: rgba(34, 197, 94, 0.2);
             color: #4ade80;
@@ -127,9 +135,9 @@
                 <span>SERVER AI DASHBOARD <small class="text-slate-muted fw-normal fs-6 d-none d-xl-inline">| Quản Trị Kiểm Kê Kho & AI Cảnh Báo</small></span>
             </a>
             <div class="d-flex align-items-center gap-2 flex-nowrap">
-                <span class="badge bg-dark text-info border border-secondary px-2 py-2 text-nowrap">
-                    <i class="fa-solid fa-database text-success me-1"></i> CSDL Sẵn Sàng
-                </span>
+                <button type="button" id="dbStatusBadge" onclick="checkDbStatus(true)" class="btn btn-sm bg-dark text-info border border-secondary px-2 py-1 text-nowrap" title="Bấm để kiểm tra kết nối MySQL">
+                    <i class="fa-solid fa-database text-secondary me-1"></i> Đang kiểm tra CSDL...
+                </button>
                 <span class="badge bg-dark text-light border border-secondary px-2 py-2 text-nowrap">
                     <i class="fa-brands fa-telegram text-primary me-1"></i> Telegram API Active
                 </span>
@@ -197,6 +205,20 @@
                     <div class="text-warning text-uppercase fw-bold small">Kênh Cảnh Báo API</div>
                     <div class="fs-2 fw-bold text-warning mt-2">RESTful / TLS</div>
                     <div class="small text-slate-muted mt-1"><i class="fa-solid fa-shield-halved text-warning me-1"></i> Exponential Backoff</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Out of Stock Banner -->
+        <div id="outOfStockBanner" class="card-custom p-4 mb-4 border-warning d-none" style="background: rgba(245, 158, 11, 0.08);">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="fs-2 text-warning"><i class="fa-solid fa-boxes-packing"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-warning mb-1">MẶT HÀNG ĐÃ HẾT HÀNG — CẦN BỔ SUNG NGAY</h5>
+                        <div class="text-light small mb-2">Các sản phẩm dưới đây có tồn kho = 0. Bấm nút <b>Bổ sung ngay</b> để nhập thêm hàng vào kho:</div>
+                        <div id="outOfStockItemsList" class="d-flex flex-wrap gap-2"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -402,6 +424,56 @@
         </div>
     </div>
 
+    <!-- MODAL: BỔ SUNG SẢN PHẨM VÀO KHO -->
+    <div class="modal fade" id="restockModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content card-custom border-warning text-white">
+                <div class="modal-header border-secondary py-3">
+                    <h5 class="modal-title fw-bold text-warning">
+                        <i class="fa-solid fa-boxes-packing me-2"></i>Bổ Sung Sản Phẩm Vào Kho
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 rounded-3 mb-3 border border-secondary" style="background: #0f172a;">
+                        <div class="fw-bold fs-6 text-white" id="restockProdName">Tên sản phẩm</div>
+                        <div class="small text-slate-muted mt-1">
+                            SKU: <code id="restockProdSku">SKU</code> |
+                            Tồn hiện tại: <span class="fw-bold text-danger" id="restockCurrentStock">0</span>
+                        </div>
+                    </div>
+
+                    <form id="restockForm" onsubmit="submitRestock(event)">
+                        <input type="hidden" id="restockProductId">
+
+                        <div class="mb-3">
+                            <label class="form-label small text-slate-muted fw-semibold">Số lượng bổ sung thêm (*):</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control form-control-dark fw-bold fs-5 text-warning" id="restockQuantity" required min="1" value="20" oninput="updateRestockPreview()">
+                                <button type="button" class="btn btn-outline-warning btn-sm fw-bold" onclick="setRestockPreset(10)">+10</button>
+                                <button type="button" class="btn btn-outline-warning btn-sm fw-bold" onclick="setRestockPreset(20)">+20</button>
+                                <button type="button" class="btn btn-outline-warning btn-sm fw-bold" onclick="setRestockPreset(50)">+50</button>
+                                <button type="button" class="btn btn-outline-warning btn-sm fw-bold" onclick="setRestockPreset(100)">+100</button>
+                            </div>
+                            <div class="form-text text-info small mt-2" id="restockPreviewText"></div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small text-slate-muted fw-semibold">Ghi chú nhập bổ sung:</label>
+                            <input type="text" class="form-control form-control-dark" id="restockNotes" value="Nhập bổ sung hàng hết" required>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-warning btn-lg fw-bold text-dark" id="btnSubmitRestock">
+                                <i class="fa-solid fa-plus-circle me-1"></i> Xác Nhận Bổ Sung Vào Kho
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification Container -->
     <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" style="z-index: 1090;"></div>
 
@@ -410,6 +482,8 @@
 
     <script>
         let cachedProducts = [];
+        let cachedPredictions = [];
+        let selectedRestockProduct = null;
 
         document.addEventListener("DOMContentLoaded", () => {
             refreshDashboard();
@@ -468,11 +542,41 @@
             const icon = document.getElementById('adminRefreshIcon');
             if (icon) icon.classList.add('fa-spin');
             await Promise.all([
+                checkDbStatus(false),
                 loadAIPredictions(),
                 loadRecentOrders(),
                 loadProductDropdown()
             ]);
             if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 400);
+        }
+
+        async function checkDbStatus(showNotification = false) {
+            const badge = document.getElementById('dbStatusBadge');
+            try {
+                const response = await fetch('/api/db/status');
+                const result = await response.json();
+                if (result.status === 'success' && result.data) {
+                    const db = result.data;
+                    if (badge) {
+                        if (db.connected_mysql) {
+                            badge.className = 'btn btn-sm bg-dark text-success border border-success px-2 py-1 text-nowrap';
+                            badge.innerHTML = `<i class="fa-solid fa-database me-1"></i> MySQL (${escapeHtml(db.port)})`;
+                        } else {
+                            badge.className = 'btn btn-sm bg-dark text-warning border border-warning px-2 py-1 text-nowrap';
+                            badge.innerHTML = `<i class="fa-solid fa-database me-1"></i> SQLite Dự Phòng`;
+                        }
+                    }
+                    if (showNotification) {
+                        showToast(db.message, db.connected_mysql ? 'success' : 'warning');
+                    }
+                }
+            } catch (err) {
+                if (badge) {
+                    badge.className = 'btn btn-sm bg-dark text-danger border border-danger px-2 py-1 text-nowrap';
+                    badge.innerHTML = `<i class="fa-solid fa-database me-1"></i> Lỗi CSDL`;
+                }
+                if (showNotification) showToast("Không thể kiểm tra kết nối CSDL: " + err, "error");
+            }
         }
 
         async function loadProductDropdown() {
@@ -499,6 +603,7 @@
 
                     // Cập nhật thẻ tổng số mặt hàng
                     document.getElementById('kpiTotalProducts').textContent = cachedProducts.length;
+                    renderOutOfStockBanner();
                 }
             } catch (err) {
                 console.error("Lỗi tải dropdown sản phẩm:", err);
@@ -528,6 +633,7 @@
                 
                 if (result.status === 'success') {
                     const predictions = result.data || [];
+                    cachedPredictions = predictions;
                     document.getElementById('kpiTotalProducts').textContent = predictions.length;
                     
                     const alertItems = predictions.filter(p => p.is_alert);
@@ -543,6 +649,7 @@
                         banner.classList.add('d-none');
                     }
 
+                    renderOutOfStockBanner();
                     renderAITable(predictions);
                 }
             } catch (err) {
@@ -559,13 +666,23 @@
 
             tbody.innerHTML = '';
             predictions.forEach(p => {
+                const stock = Number(p.current_stock || 0);
+                const isOutOfStock = stock <= 0;
                 const isAlert = p.is_alert;
-                const badge = isAlert 
-                    ? `<span class="badge-alert text-nowrap d-inline-block"><i class="fa-solid fa-triangle-exclamation me-1"></i> BÁO ĐỘNG</span>`
-                    : `<span class="badge-safe text-nowrap d-inline-block"><i class="fa-solid fa-check-circle me-1"></i> AN TOÀN</span>`;
+
+                let badge;
+                if (isOutOfStock) {
+                    badge = `<span class="badge-out-of-stock text-nowrap d-inline-block"><i class="fa-solid fa-box-open me-1"></i> HẾT HÀNG</span>`;
+                } else if (isAlert) {
+                    badge = `<span class="badge-alert text-nowrap d-inline-block"><i class="fa-solid fa-triangle-exclamation me-1"></i> BÁO ĐỘNG</span>`;
+                } else {
+                    badge = `<span class="badge-safe text-nowrap d-inline-block"><i class="fa-solid fa-check-circle me-1"></i> AN TOÀN</span>`;
+                }
 
                 let daysHtml;
-                if (isAlert) {
+                if (isOutOfStock) {
+                    daysHtml = `<span class="text-warning fw-bold fs-6 text-nowrap">🚨 Đã hết (0)</span>`;
+                } else if (isAlert) {
                     daysHtml = `<span class="text-danger fw-bold fs-6 text-nowrap">⏳ Còn ${p.days_remaining} ngày</span>`;
                 } else if (Number(p.days_remaining) >= 999) {
                     daysHtml = `<span class="text-info fw-semibold text-nowrap">Ổn định</span>`;
@@ -573,23 +690,34 @@
                     daysHtml = `<span class="text-success fw-bold text-nowrap">Còn ~${p.days_remaining} ngày</span>`;
                 }
 
+                const restockBtn = isOutOfStock
+                    ? `<button class="btn btn-sm btn-warning text-dark fw-bold text-nowrap" onclick="openRestockModal(${p.product_id})" title="Bổ sung hàng ngay cho mặt hàng đã hết">
+                            <i class="fa-solid fa-plus-circle me-1"></i> Bổ sung ngay
+                       </button>`
+                    : `<button class="btn btn-sm btn-outline-success text-nowrap" onclick="openRestockModal(${p.product_id})" title="Nhập bổ sung thêm hàng vào kho">
+                            <i class="fa-solid fa-plus me-1"></i> Bổ sung
+                       </button>`;
+
                 const tr = document.createElement('tr');
-                if (isAlert) tr.className = 'row-alert-highlight';
+                if (isOutOfStock || isAlert) tr.className = 'row-alert-highlight';
                 tr.innerHTML = `
                     <td>
                         <div class="fw-bold">${escapeHtml(p.product_name)}</div>
                         <div class="small text-slate-muted">SKU: <code>${escapeHtml(p.sku)}</code></div>
                     </td>
-                    <td class="text-nowrap"><span class="fs-6 fw-bold">${p.current_stock}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}</small></td>
+                    <td class="text-nowrap"><span class="fs-6 fw-bold ${isOutOfStock ? 'text-danger' : ''}">${p.current_stock}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}</small></td>
                     <td class="text-nowrap"><span class="fw-semibold text-warning">${p.burn_rate}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}/ngày</small></td>
                     <td>${daysHtml}</td>
                     <td class="text-slate-muted small text-nowrap">${escapeHtml(p.stockout_date)}</td>
                     <td class="text-nowrap"><span class="badge bg-dark border border-secondary text-info">R² = ${p.r2_score}</span></td>
                     <td>${badge}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline-primary text-nowrap" onclick="sendAlertManual(${p.product_id}, this)" title="Bắn cảnh báo qua Telegram ngay">
-                            <i class="fa-brands fa-telegram me-1"></i> Gửi API
-                        </button>
+                        <div class="d-flex gap-1 flex-nowrap">
+                            ${restockBtn}
+                            <button class="btn btn-sm btn-outline-primary text-nowrap" onclick="sendAlertManual(${p.product_id}, this)" title="Bắn cảnh báo qua Telegram ngay">
+                                <i class="fa-brands fa-telegram me-1"></i> Gửi API
+                            </button>
+                        </div>
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -735,6 +863,119 @@
                 btn.disabled = false;
                 btn.innerHTML = originalText;
                 showToast("Lỗi khi chạy AI: " + err, "error");
+            }
+        }
+
+        function renderOutOfStockBanner() {
+            const banner = document.getElementById('outOfStockBanner');
+            const listEl = document.getElementById('outOfStockItemsList');
+            if (!banner || !listEl) return;
+
+            const sourceList = cachedProducts.length > 0 ? cachedProducts : cachedPredictions;
+            const outItems = sourceList.filter(p => Number(p.current_stock || 0) <= 0);
+
+            if (outItems.length === 0) {
+                banner.classList.add('d-none');
+                listEl.innerHTML = '';
+                return;
+            }
+
+            banner.classList.remove('d-none');
+            listEl.innerHTML = outItems.map(p => {
+                const pid = p.id ?? p.product_id;
+                return `
+                    <div class="d-inline-flex align-items-center gap-2 bg-dark border border-warning rounded-3 px-3 py-2">
+                        <div>
+                            <span class="fw-bold text-white">${escapeHtml(p.product_name)}</span>
+                            <small class="text-slate-muted ms-1">(<code>${escapeHtml(p.sku)}</code>)</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold text-nowrap" onclick="openRestockModal(${pid})">
+                            <i class="fa-solid fa-plus-circle me-1"></i> Bổ sung ngay
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openRestockModal(productId) {
+            const prod = cachedProducts.find(p => p.id === productId)
+                || cachedPredictions.find(p => p.product_id === productId);
+            if (!prod) {
+                showToast("Không tìm thấy thông tin sản phẩm!", "error");
+                return;
+            }
+            selectedRestockProduct = prod;
+            const pid = prod.id ?? prod.product_id;
+            const currentStock = parseInt(prod.current_stock || 0);
+            const minThreshold = parseInt(prod.min_threshold || 10);
+            const defaultAdd = Math.max(minThreshold * 2, 20);
+
+            document.getElementById('restockProductId').value = pid;
+            document.getElementById('restockProdName').textContent = prod.product_name;
+            document.getElementById('restockProdSku').textContent = prod.sku;
+            document.getElementById('restockCurrentStock').textContent = `${currentStock} ${prod.unit}`;
+            document.getElementById('restockQuantity').value = defaultAdd;
+            document.getElementById('restockNotes').value = currentStock <= 0
+                ? 'Nhập bổ sung hàng hết'
+                : 'Nhập bổ sung hàng vào kho';
+
+            updateRestockPreview();
+            const modalEl = document.getElementById('restockModal');
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+        }
+
+        function setRestockPreset(qty) {
+            const input = document.getElementById('restockQuantity');
+            input.value = qty;
+            updateRestockPreview();
+        }
+
+        function updateRestockPreview() {
+            const previewEl = document.getElementById('restockPreviewText');
+            if (!previewEl || !selectedRestockProduct) return;
+            const currentStock = parseInt(selectedRestockProduct.current_stock || 0);
+            const addQty = Math.max(0, parseInt(document.getElementById('restockQuantity').value || 0));
+            const newStock = currentStock + addQty;
+            previewEl.innerHTML = `Tồn hiện tại: <b>${currentStock}</b> + Bổ sung: <b class="text-warning">${addQty}</b> &rarr; Tồn kho mới: <b class="text-success">${newStock} ${escapeHtml(selectedRestockProduct.unit)}</b>`;
+        }
+
+        async function submitRestock(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmitRestock');
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Đang bổ sung vào kho...`;
+
+            const payload = {
+                product_id: parseInt(document.getElementById('restockProductId').value),
+                quantity: parseInt(document.getElementById('restockQuantity').value),
+                notes: document.getElementById('restockNotes').value
+            };
+
+            try {
+                const response = await fetch('/api/inventory/restock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const res = await response.json();
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-plus-circle me-1"></i> Xác Nhận Bổ Sung Vào Kho`;
+
+                if (res.status === 'success') {
+                    const modalEl = document.getElementById('restockModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    const r = res.restock || {};
+                    showToast(`${res.message} (Tồn mới: ${r.new_stock ?? '?'} ${r.unit ?? ''})`, "success");
+                    refreshDashboard();
+                } else {
+                    showToast("Lỗi: " + res.message, "error");
+                }
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-plus-circle me-1"></i> Xác Nhận Bổ Sung Vào Kho`;
+                showToast("Lỗi kết nối máy chủ: " + err, "error");
             }
         }
 

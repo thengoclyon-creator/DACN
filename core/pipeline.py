@@ -78,10 +78,10 @@ class AlertPipeline:
             "details": predictions
         }
 
-    def check_single_product_after_activity(self, product_id: int) -> Dict[str, Any]:
+    def check_single_product_after_activity(self, product_id: int, send_alert: bool = True) -> Dict[str, Any]:
         """
         Kích hoạt AI kiểm tra ngay một sản phẩm cụ thể sau khi khách đặt mua hoặc kiểm kê kho
-        Nếu chạm ngưỡng nguy cơ -> Bắn cảnh báo ngay lập tức!
+        Nếu chạm ngưỡng nguy cơ (và send_alert=True) -> Bắn cảnh báo ngay lập tức!
         """
         try:
             df_all = self.db.fetch_inventory_data()
@@ -95,7 +95,7 @@ class AlertPipeline:
             prediction = self.ai.predict_product_stockout(df_product)
             
             alert_triggered = False
-            if prediction.get("is_alert"):
+            if send_alert and prediction.get("is_alert"):
                 logger.info(f"[Đơn hàng kích hoạt cảnh báo] SKU: {prediction['sku']} chạm ngưỡng cảnh báo ({prediction['days_remaining']} ngày)!")
                 success, status_code, message_id = self.network.send_stock_alert(prediction)
                 if success:
