@@ -32,6 +32,7 @@ class DatabaseManager:
             "connect_timeout": 2
         }
         self.use_mysql = False
+        self._sqlite_initialized = False
         self._detect_and_connect_mysql()
 
     def _is_port_open(self, host: str, port: int) -> bool:
@@ -79,12 +80,73 @@ class DatabaseManager:
         SQLITE_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(SQLITE_DB_PATH))
         conn.row_factory = sqlite3.Row
+        if not self._sqlite_initialized:
+            self._ensure_sqlite_schema(conn)
+            self._sqlite_initialized = True
         return conn
+
+    def _ensure_sqlite_schema(self, conn: sqlite3.Connection):
+        """Đảm bảo các bảng tối thiểu tồn tại trên SQLite dự phòng"""
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sku TEXT NOT NULL UNIQUE,
+                product_name TEXT NOT NULL,
+                category TEXT DEFAULT 'Khác',
+                unit TEXT DEFAULT 'Cái',
+                price REAL DEFAULT 50000,
+                image_icon TEXT DEFAULT 'fa-box',
+                min_threshold INTEGER DEFAULT 10,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS stock_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                record_timestamp DATETIME NOT NULL,
+                stock_count INTEGER NOT NULL,
+                notes TEXT
+            );
+            CREATE TABLE IF NOT EXISTS alert_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                predicted_burn_rate REAL,
+                days_remaining REAL,
+                http_status_code INTEGER,
+                telegram_message_id TEXT,
+                status TEXT DEFAULT 'SENT',
+                acknowledged_by TEXT,
+                acknowledged_at DATETIME,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_code TEXT NOT NULL UNIQUE,
+                customer_name TEXT NOT NULL,
+                customer_phone TEXT,
+                product_id INTEGER NOT NULL,
+                quantity INTEGER NOT NULL,
+                total_price REAL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        conn.commit()
 
     def test_connection(self) -> Tuple[bool, str]:
         if self._detect_and_connect_mysql():
             return True, f"Kết nối MySQL thành công trên cổng {self.mysql_config['port']} (Database: {DB_NAME})!"
         return False, "Không thể kết nối MySQL (hãy đảm bảo XAMPP/Laragon đang chạy MySQL)."
+
+    def get_db_status(self) -> Dict[str, Any]:
+        """Kiểm tra trạng thái kết nối CSDL hiện tại (MySQL Primary hoặc SQLite dự phòng)"""
+        connected_mysql, message = self.test_connection()
+        return {
+            "connected_mysql": connected_mysql,
+            "backend": "MySQL" if connected_mysql else "SQLite (Dự phòng)",
+            "host": self.mysql_config["host"],
+            "port": self.mysql_config["port"],
+            "database": self.mysql_config["database"],
+            "message": message
+        }
 
     def fetch_inventory_data(self) -> pd.DataFrame:
         """Truy vấn dữ liệu lịch sử tồn kho phục vụ mô hình AI dự đoán"""
@@ -101,7 +163,7 @@ class DatabaseManager:
                 sh.notes
             FROM products p
             JOIN stock_history sh ON p.id = sh.product_id
-            ORDER BY p.id ASC, sh.record_timestamp ASC;
+            ORDER BY p.id ASC, sh.record_timestamp ASC, sh.id ASC;
         """
         # 1. Thử MySQL trước
         if self._detect_and_connect_mysql():
@@ -138,15 +200,13 @@ class DatabaseManager:
                 COALESCE(latest_stock.stock_count, 0) AS current_stock,
                 latest_stock.record_timestamp AS last_updated
             FROM products p
-            LEFT JOIN (
-                SELECT sh1.product_id, sh1.stock_count, sh1.record_timestamp
-                FROM stock_history sh1
-                INNER JOIN (
-                    SELECT product_id, MAX(record_timestamp) AS max_time
-                    FROM stock_history
-                    GROUP BY product_id
-                ) sh2 ON sh1.product_id = sh2.product_id AND sh1.record_timestamp = sh2.max_time
-            ) latest_stock ON p.id = latest_stock.product_id
+            LEFT JOIN stock_history latest_stock ON latest_stock.id = (
+                SELECT sh.id
+                FROM stock_history sh
+                WHERE sh.product_id = p.id
+                ORDER BY sh.record_timestamp DESC, sh.id DESC
+                LIMIT 1
+            )
             ORDER BY p.id ASC;
         """
         # 1. MySQL
@@ -409,6 +469,77 @@ class DatabaseManager:
         sconn.commit()
         sconn.close()
         return True
+
+    def restock_product(self, product_id: int, add_quantity: int,
+                        notes: str = "Nhập bổ sung hàng vào kho") -> Tuple[bool, str, Dict[str, Any]]:
+        """
+        Bổ sung thêm số lượng hàng cho sản phẩm (đặc biệt các mặt hàng đã hết hoặc sắp hết)
+        bằng cách cộng dồn vào tồn kho hiện tại và ghi nhận vào bảng stock_history.
+        """
+        if add_quantity <= 0:
+            return False, "Số lượng bổ sung phải lớn hơn 0", {}
+
+        products = self.get_products_with_current_stock()
+        product = next((p for p in products if p["id"] == product_id), None)
+        if not product:
+            return False, "Không tìm thấy sản phẩm này trong kho", {}
+
+        old_stock = int(product.get("current_stock") or 0)
+        new_stock = old_stock + int(add_quantity)
+        unit = product.get("unit") or "Cái"
+        clean_notes = (notes or "Nhập bổ sung hàng vào kho").strip()
+        full_note = f"{clean_notes} (+{add_quantity} {unit})"
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+        storage_used = "SQLite"
+        # 1. MySQL
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                cursor.execute("""
+                    INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
+                    VALUES (%s, %s, %s, %s);
+                """, (product_id, now_str, new_stock, full_note))
+                conn.commit()
+                cursor.close()
+                conn.close()
+                storage_used = "MySQL"
+            except Exception as me:
+                logger.error(f"Lỗi MySQL khi bổ sung hàng: {me}")
+
+        # 2. Ghi/đồng bộ SQLite dự phòng
+        try:
+            sconn = self._get_sqlite_conn()
+            scur = sconn.cursor()
+            scur.execute("""
+                INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
+                VALUES (?, ?, ?, ?);
+            """, (product_id, now_str, new_stock, full_note))
+            sconn.commit()
+            sconn.close()
+        except Exception as se:
+            if storage_used != "MySQL":
+                return False, f"Lỗi khi bổ sung hàng: {se}", {}
+
+        restock_data = {
+            "product_id": product_id,
+            "product_name": product["product_name"],
+            "sku": product["sku"],
+            "unit": unit,
+            "old_stock": old_stock,
+            "added_quantity": int(add_quantity),
+            "new_stock": new_stock,
+            "notes": full_note,
+            "storage": storage_used,
+            "updated_at": now_str
+        }
+        logger.info(
+            f"[{storage_used} Bổ Sung] Product #{product_id} ({product['sku']}): "
+            f"+{add_quantity} {unit} | {old_stock} -> {new_stock}"
+        )
+        suffix = " vào MySQL" if storage_used == "MySQL" else ""
+        return True, f"Đã bổ sung +{add_quantity} {unit} cho '{product['product_name']}'{suffix}!", restock_data
 
     def get_recent_orders(self, limit: int = 25) -> List[Dict[str, Any]]:
         """Lấy danh sách các đơn hàng gần nhất từ bảng orders trong MySQL"""

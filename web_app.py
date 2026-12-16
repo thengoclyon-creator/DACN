@@ -229,6 +229,53 @@ def api_inventory_update():
     else:
         return jsonify({"status": "error", "message": "Không thể cập nhật kiểm kê"}), 500
 
+@app.route("/api/inventory/restock", methods=["POST"])
+def api_inventory_restock():
+    """Bổ sung thêm số lượng hàng hóa cho sản phẩm (đặc biệt các mặt hàng đã hết hoặc sắp hết)"""
+    data = request.get_json(force=True, silent=True) or {}
+    product_id = data.get("product_id")
+    raw_qty = data.get("quantity") if data.get("quantity") is not None else data.get("add_quantity")
+    notes = str(data.get("notes") or "Nhập bổ sung hàng vào kho").strip()
+
+    if product_id is None or raw_qty is None:
+        return jsonify({"status": "error", "message": "Vui lòng chọn sản phẩm và nhập số lượng bổ sung"}), 400
+
+    try:
+        product_id = int(product_id)
+        add_quantity = int(raw_qty)
+        if add_quantity <= 0:
+            return jsonify({"status": "error", "message": "Số lượng bổ sung phải lớn hơn 0"}), 400
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Dữ liệu số lượng bổ sung không hợp lệ"}), 400
+
+    success, msg, restock_data = db_manager.restock_product(
+        product_id=product_id,
+        add_quantity=add_quantity,
+        notes=notes
+    )
+
+    if not success:
+        status_code = 404 if "Không tìm thấy" in msg else 400
+        return jsonify({"status": "error", "message": msg}), status_code
+
+    ai_check = pipeline.check_single_product_after_activity(product_id, send_alert=False)
+    return jsonify({
+        "status": "success",
+        "message": msg,
+        "restock": restock_data,
+        "ai_check": ai_check
+    }), 200
+
+@app.route("/api/db/status", methods=["GET"])
+def api_db_status():
+    """Kiểm tra trạng thái kết nối cơ sở dữ liệu (MySQL hoặc SQLite dự phòng)"""
+    try:
+        status_info = db_manager.get_db_status()
+        return jsonify({"status": "success", "data": status_info}), 200
+    except Exception as e:
+        logger.error(f"[API DB Status Error] {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
 @app.route("/api/ai/scan", methods=["POST"])
 def api_ai_scan():
     """Chạy quét toàn diện AI cho tất cả sản phẩm và bắn cảnh báo sớm qua Telegram"""

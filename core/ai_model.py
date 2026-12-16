@@ -42,8 +42,8 @@ class InventoryAIPredictor:
         df['stock_count'] = pd.to_numeric(df['stock_count'], errors='coerce').fillna(0)
         df['stock_count'] = df['stock_count'].clip(lower=0)
         
-        # 4. Sắp xếp theo trình tự thời gian
-        df = df.sort_values(by='record_timestamp', ascending=True).reset_index(drop=True)
+        # 4. Sắp xếp theo trình tự thời gian (dùng mergesort để giữ thứ tự id khi cùng giây)
+        df = df.sort_values(by='record_timestamp', ascending=True, kind='mergesort').reset_index(drop=True)
         
         # 5. Tính trục thời gian tương đối (ngày tính từ mốc đầu tiên trong chuỗi dữ liệu)
         start_time = df['record_timestamp'].min()
