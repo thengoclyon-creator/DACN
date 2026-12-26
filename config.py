@@ -50,6 +50,9 @@ SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip()
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "SmartStore").strip()
 SMTP_TIMEOUT_SECONDS = float(os.getenv("SMTP_TIMEOUT_SECONDS", "15.0"))
 
+# 8. Cấu hình Webhook tự động xác nhận chuyển khoản MB Bank (SePay / Casso)
+BANK_WEBHOOK_SECRET = os.getenv("BANK_WEBHOOK_SECRET", "").strip()
+
 # Tạo sẵn thư mục logs và data nếu chưa có
 LOG_FILE_PATH.parent.mkdir(parents=True, exist_ok=True)
 INCOMING_DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -8,7 +8,7 @@ import os
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, redirect, url_for, session
 from datetime import datetime
-from config import WEBHOOK_HOST, WEBHOOK_PORT, TELEGRAM_BOT_TOKEN
+from config import WEBHOOK_HOST, WEBHOOK_PORT, TELEGRAM_BOT_TOKEN, BANK_WEBHOOK_SECRET
 from core.logger import logger
 from core.database import db_manager
 from core.ai_model import ai_predictor
@@ -339,6 +339,8 @@ def api_create_order():
     product_id = data.get("product_id")
     customer_name = str(data.get("customer_name") or user.get("full_name") or user.get("username") or "Khách hàng").strip()
     customer_phone = str(data.get("customer_phone") or user.get("phone") or "").strip()
+    shipping_address = str(data.get("shipping_address") or "").strip()
+    payment_method = str(data.get("payment_method") or "COD").strip()
     try:
         quantity = int(data.get("quantity", 1))
     except (TypeError, ValueError):
@@ -355,7 +357,9 @@ def api_create_order():
         customer_name=customer_name,
         customer_phone=customer_phone,
         quantity=quantity,
-        account_id=user.get("id")
+        account_id=user.get("id"),
+        shipping_address=shipping_address,
+        payment_method=payment_method
     )
 
     if not success:
@@ -371,6 +375,122 @@ def api_create_order():
         "order": order_data,
         "ai_alert": ai_check
     }), 200
+
+@app.route("/api/orders/checkout", methods=["POST"])
+@login_required_api
+def api_checkout_cart():
+    """Thanh toán giỏ hàng gồm nhiều sản phẩm kèm địa chỉ giao hàng & phương thức thanh toán"""
+    user = get_customer_user()
+    data = request.get_json(force=True, silent=True) or {}
+    items = data.get("items") or []
+    customer_name = str(data.get("customer_name") or user.get("full_name") or user.get("username") or "").strip()
+    customer_phone = str(data.get("customer_phone") or user.get("phone") or "").strip()
+    shipping_address = str(data.get("shipping_address") or "").strip()
+    payment_method = str(data.get("payment_method") or "COD").strip().upper()
+
+    if not customer_name or not customer_phone:
+        return jsonify({"status": "error", "message": "Vui lòng nhập đầy đủ họ tên và số điện thoại!"}), 400
+    if not shipping_address:
+        return jsonify({"status": "error", "message": "Vui lòng nhập địa chỉ giao hàng!"}), 400
+    if payment_method not in ("COD", "MB_BANK"):
+        return jsonify({"status": "error", "message": "Phương thức thanh toán không hợp lệ!"}), 400
+
+    ok, msg, res_data = db_manager.create_cart_checkout(
+        items=items,
+        customer_name=customer_name,
+        customer_phone=customer_phone,
+        shipping_address=shipping_address,
+        payment_method=payment_method,
+        account_id=user.get("id")
+    )
+    if not ok:
+        return jsonify({"status": "error", "message": msg}), 400
+
+    for pid in res_data.get("product_ids", []):
+        pipeline.check_single_product_after_activity(int(pid), async_telegram=True)
+
+    return jsonify({
+        "status": "success",
+        "message": msg,
+        "data": res_data
+    }), 200
+
+@app.route("/api/payments/status/<string:payment_code>", methods=["GET"])
+def api_payment_status(payment_code: str):
+    """Kiểm tra trạng thái thanh toán tự động (Client polling mỗi 2.5s khi chờ quét QR)"""
+    tx = db_manager.get_payment_status(payment_code)
+    if not tx:
+        return jsonify({"status": "error", "message": "Không tìm thấy mã thanh toán!"}), 404
+    return jsonify({"status": "success", "data": tx}), 200
+
+@app.route("/api/webhook/bank-transfer", methods=["POST"])
+def api_bank_transfer_webhook():
+    """
+    Webhook nhận biến động số dư tự động từ ngân hàng (SePay / Casso / MB Bank):
+    - Xác thực secret (nếu BANK_WEBHOOK_SECRET được cấu hình trong .env).
+    - Tự động đọc mã thanh toán SM... và kiểm tra đúng số tiền đơn hàng.
+    - Cập nhật trạng thái PAID tự động không cần quản lý duyệt tay.
+    """
+    if BANK_WEBHOOK_SECRET:
+        auth_header = request.headers.get("Authorization", "")
+        token_header = request.headers.get("secure-token", "") or request.headers.get("X-Webhook-Secret", "")
+        valid_auth = (
+            auth_header == f"Apikey {BANK_WEBHOOK_SECRET}"
+            or auth_header == f"Bearer {BANK_WEBHOOK_SECRET}"
+            or token_header == BANK_WEBHOOK_SECRET
+        )
+        if not valid_auth:
+            return jsonify({"status": "error", "message": "Unauthorized webhook secret"}), 401
+
+    payload = request.get_json(force=True, silent=True) or {}
+    events = []
+    # Chuẩn Casso: {"error": 0, "data": [{"amount": ..., "description": ..., "tid": ...}]}
+    if isinstance(payload.get("data"), list):
+        for item in payload["data"]:
+            events.append({
+                "amount": float(item.get("amount") or 0),
+                "content": str(item.get("description") or item.get("content") or ""),
+                "tx_id": str(item.get("tid") or item.get("id") or ""),
+                "is_in": float(item.get("amount") or 0) > 0,
+            })
+    else:
+        # Chuẩn SePay hoặc generic webhook
+        transfer_type = str(payload.get("transferType") or "in").lower()
+        amt = float(payload.get("transferAmount") or payload.get("amount") or 0)
+        events.append({
+            "amount": amt,
+            "content": str(payload.get("content") or payload.get("description") or ""),
+            "tx_id": str(payload.get("referenceCode") or payload.get("id") or payload.get("transaction_id") or ""),
+            "is_in": transfer_type == "in" and amt > 0,
+        })
+
+    results = []
+    for ev in events:
+        if not ev["is_in"]:
+            continue
+        ok, msg, info = db_manager.process_bank_transfer_webhook(
+            content=ev["content"],
+            received_amount=ev["amount"],
+            bank_tx_id=ev["tx_id"]
+        )
+        results.append({"matched": ok, "message": msg, "data": info})
+        if ok and info.get("status") == "PAID":
+            try:
+                telegram_client.send_message_with_markup(
+                    "",
+                    (
+                        f"💰 <b>[TỰ ĐỘNG XÁC NHẬN CHUYỂN KHOẢN MB BANK]</b>\n"
+                        f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                        f"🧾 <b>Mã thanh toán:</b> <code>{info.get('payment_code')}</code>\n"
+                        f"💵 <b>Số tiền đã nhận:</b> <b>{info.get('received_amount'):,.0f} đ</b>\n"
+                        f"🏦 <b>Mã GD Ngân hàng:</b> <code>{info.get('bank_tx_id') or 'N/A'}</code>\n"
+                        f"✅ <i>Hệ thống đã tự động xác nhận đơn hàng thanh toán đủ!</i>"
+                    )
+                )
+            except Exception as te:
+                logger.warning(f"Không gửi được thông báo Telegram sau webhook bank: {te}")
+
+    return jsonify({"status": "success", "processed": len(results), "results": results}), 200
 
 # ====================================================================
 # 3. CÁC API DÀNH CHO WEB SERVER / ADMIN (KIỂM KÊ & AI & THÊM SẢN PHẨM)

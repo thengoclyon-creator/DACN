@@ -567,12 +567,78 @@ class DatabaseManager:
         logger.info(f"[Cập Nhật Ảnh] Product #{product_id} -> {clean_url}")
         return True, "Đã cập nhật hình ảnh sản phẩm thành công!"
 
+    def _ensure_orders_checkout_columns(self):
+        """Đảm bảo bảng orders có các cột giao hàng/thanh toán và bảng payment_transactions tồn tại"""
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                for col_def in [
+                    ("shipping_address", "VARCHAR(255) DEFAULT ''"),
+                    ("payment_method", "VARCHAR(50) DEFAULT 'COD'"),
+                    ("payment_code", "VARCHAR(40) DEFAULT ''"),
+                    ("payment_status", "VARCHAR(30) DEFAULT 'COD'"),
+                ]:
+                    try:
+                        cursor.execute(f"ALTER TABLE orders ADD COLUMN {col_def[0]} {col_def[1]};")
+                    except Exception:
+                        pass
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS payment_transactions (
+                        payment_code VARCHAR(40) PRIMARY KEY,
+                        expected_amount DECIMAL(15, 2) NOT NULL,
+                        received_amount DECIMAL(15, 2) DEFAULT 0,
+                        bank_tx_id VARCHAR(120) DEFAULT '',
+                        status VARCHAR(30) DEFAULT 'PENDING',
+                        paid_at DATETIME NULL,
+                        created_at DATETIME NOT NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+                """)
+                conn.commit()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.debug(f"MySQL _ensure_orders_checkout_columns: {me}")
+
+        try:
+            sconn = self._get_sqlite_conn()
+            for col_def in [
+                ("shipping_address", "TEXT DEFAULT ''"),
+                ("payment_method", "TEXT DEFAULT 'COD'"),
+                ("payment_code", "TEXT DEFAULT ''"),
+                ("payment_status", "TEXT DEFAULT 'COD'"),
+            ]:
+                try:
+                    sconn.execute(f"ALTER TABLE orders ADD COLUMN {col_def[0]} {col_def[1]};")
+                except Exception:
+                    pass
+            sconn.execute("""
+                CREATE TABLE IF NOT EXISTS payment_transactions (
+                    payment_code TEXT PRIMARY KEY,
+                    expected_amount REAL NOT NULL,
+                    received_amount REAL DEFAULT 0,
+                    bank_tx_id TEXT DEFAULT '',
+                    status TEXT DEFAULT 'PENDING',
+                    paid_at TEXT NULL,
+                    created_at TEXT NOT NULL
+                );
+            """)
+            sconn.commit()
+            sconn.close()
+        except Exception:
+            pass
+
     def create_customer_order(self, product_id: int, customer_name: str, 
                               customer_phone: str, quantity: int,
-                              account_id: Optional[int] = None) -> Tuple[bool, str, Dict[str, Any]]:
+                              account_id: Optional[int] = None,
+                              shipping_address: str = "",
+                              payment_method: str = "COD",
+                              payment_code: str = "",
+                              payment_status: str = "") -> Tuple[bool, str, Dict[str, Any]]:
         """
         Khách đặt mua trên Web Client -> Ghi đơn vào bảng orders và trừ tồn trong stock_history của MySQL
         """
+        self._ensure_orders_checkout_columns()
         products = self.get_products_with_current_stock()
         product = next((p for p in products if p["id"] == product_id), None)
 
@@ -589,21 +655,20 @@ class DatabaseManager:
         new_stock = current_stock - quantity
         total_price = float(product["price"]) * quantity
         order_code = f"ORD-{datetime.now().strftime('%Y%m%d%H%M')}-{uuid.uuid4().hex[:4].upper()}"
+        final_pay_status = payment_status or ("PENDING" if payment_method == "MB_BANK" else "COD")
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        note = f"Đơn mua #{order_code}: {customer_name} mua {quantity} {product['unit']}"
+        note = f"Đơn mua #{order_code}: {customer_name} mua {quantity} {product['unit']} ({payment_method})"
 
         # 1. Ghi vào MySQL
         if self._detect_and_connect_mysql():
             try:
                 conn = self.get_connection()
                 cursor = conn.cursor()
-                # Ghi bảng orders
                 cursor.execute("""
-                    INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
-                """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+                    INSERT INTO orders (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, payment_status, product_id, quantity, total_price, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                """, (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, final_pay_status, product_id, quantity, total_price, now_str))
                 
-                # Ghi bảng stock_history (trừ tồn)
                 cursor.execute("""
                     INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
                     VALUES (%s, %s, %s, %s);
@@ -612,14 +677,13 @@ class DatabaseManager:
                 cursor.close()
                 conn.close()
 
-                # Đồng bộ SQLite dự phòng
                 try:
                     sconn = self._get_sqlite_conn()
                     scur = sconn.cursor()
                     scur.execute("""
-                        INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-                    """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+                        INSERT INTO orders (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, payment_status, product_id, quantity, total_price, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """, (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, final_pay_status, product_id, quantity, total_price, now_str))
                     scur.execute("""
                         INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
                         VALUES (?, ?, ?, ?);
@@ -634,6 +698,10 @@ class DatabaseManager:
                     "account_id": account_id,
                     "customer_name": customer_name,
                     "customer_phone": customer_phone,
+                    "shipping_address": shipping_address,
+                    "payment_method": payment_method,
+                    "payment_code": payment_code,
+                    "payment_status": final_pay_status,
                     "product_id": product_id,
                     "product_name": product["product_name"],
                     "sku": product["sku"],
@@ -654,9 +722,229 @@ class DatabaseManager:
         sconn = self._get_sqlite_conn()
         scur = sconn.cursor()
         scur.execute("""
-            INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-        """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+            INSERT INTO orders (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, payment_status, product_id, quantity, total_price, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """, (order_code, account_id, customer_name, customer_phone, shipping_address, payment_method, payment_code, final_pay_status, product_id, quantity, total_price, now_str))
+        scur.execute("""
+            INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
+            VALUES (?, ?, ?, ?);
+        """, (product_id, now_str, new_stock, note))
+        sconn.commit()
+        sconn.close()
+
+        order_data = {
+            "order_code": order_code,
+            "account_id": account_id,
+            "customer_name": customer_name,
+            "customer_phone": customer_phone,
+            "shipping_address": shipping_address,
+            "payment_method": payment_method,
+            "payment_code": payment_code,
+            "payment_status": final_pay_status,
+            "product_id": product_id,
+            "product_name": product["product_name"],
+            "sku": product["sku"],
+            "unit": product["unit"],
+            "quantity": quantity,
+            "old_stock": current_stock,
+            "new_stock": new_stock,
+            "total_price": total_price,
+            "created_at": now_str
+        }
+        return True, "Đặt hàng thành công (SQLite)!", order_data
+
+    def create_cart_checkout(self, items: List[Dict[str, Any]], customer_name: str,
+                             customer_phone: str, shipping_address: str,
+                             payment_method: str, account_id: Optional[int] = None) -> Tuple[bool, str, Dict[str, Any]]:
+        """Thanh toán toàn bộ giỏ hàng gồm nhiều sản phẩm cùng lúc, sinh mã thanh toán tự động"""
+        if not items:
+            return False, "Giỏ hàng đang trống!", {}
+
+        self._ensure_orders_checkout_columns()
+        products = {int(p["id"]): p for p in self.get_products_with_current_stock()}
+        merged_qty: Dict[int, int] = {}
+        for item in items:
+            try:
+                pid = int(item.get("product_id"))
+                qty = int(item.get("quantity", 0))
+            except (TypeError, ValueError):
+                return False, "Dữ liệu sản phẩm trong giỏ hàng không hợp lệ!", {}
+            if qty <= 0:
+                return False, "Số lượng sản phẩm phải lớn hơn 0!", {}
+            merged_qty[pid] = merged_qty.get(pid, 0) + qty
+
+        for pid, qty in merged_qty.items():
+            prod = products.get(pid)
+            if not prod:
+                return False, f"Sản phẩm #{pid} không tồn tại trong kho!", {}
+            cur = int(prod["current_stock"])
+            if qty > cur:
+                return False, f"'{prod['product_name']}' chỉ còn {cur} {prod['unit']}, không đủ {qty}!", {}
+
+        payment_code = f"SM{datetime.now().strftime('%y%m%d%H%M')}{uuid.uuid4().hex[:4].upper()}"
+        pay_status = "PENDING" if payment_method == "MB_BANK" else "COD"
+
+        orders_created = []
+        total_amount = 0.0
+        for pid, qty in merged_qty.items():
+            ok, msg, order_data = self.create_customer_order(
+                product_id=pid,
+                customer_name=customer_name,
+                customer_phone=customer_phone,
+                quantity=qty,
+                account_id=account_id,
+                shipping_address=shipping_address,
+                payment_method=payment_method,
+                payment_code=payment_code,
+                payment_status=pay_status
+            )
+            if not ok:
+                return False, msg, {}
+            orders_created.append(order_data)
+            total_amount += float(order_data.get("total_price") or 0)
+
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor()
+                cur.execute("""
+                    INSERT INTO payment_transactions (payment_code, expected_amount, status, created_at)
+                    VALUES (%s, %s, %s, %s);
+                """, (payment_code, total_amount, pay_status, now_str))
+                conn.commit()
+                cur.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL lưu payment_transactions: {me}")
+
+        try:
+            sconn = self._get_sqlite_conn()
+            sconn.execute("""
+                INSERT OR REPLACE INTO payment_transactions (payment_code, expected_amount, status, created_at)
+                VALUES (?, ?, ?, ?);
+            """, (payment_code, total_amount, pay_status, now_str))
+            sconn.commit()
+            sconn.close()
+        except Exception:
+            pass
+
+        return True, "Đặt hàng từ giỏ hàng thành công!", {
+            "orders": orders_created,
+            "total_amount": total_amount,
+            "payment_method": payment_method,
+            "payment_code": payment_code,
+            "payment_status": pay_status,
+            "shipping_address": shipping_address,
+            "product_ids": list(merged_qty.keys())
+        }
+
+    def get_payment_status(self, payment_code: str) -> Optional[Dict[str, Any]]:
+        """Kiểm tra trạng thái thanh toán theo mã thanh toán (dùng cho polling tự động trên Web Client)"""
+        code = (payment_code or "").strip().upper()
+        if not code:
+            return None
+        self._ensure_orders_checkout_columns()
+
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor(dictionary=True)
+                cur.execute("SELECT * FROM payment_transactions WHERE payment_code = %s LIMIT 1;", (code,))
+                row = cur.fetchone()
+                cur.close()
+                conn.close()
+                if row:
+                    row["expected_amount"] = float(row.get("expected_amount") or 0)
+                    row["received_amount"] = float(row.get("received_amount") or 0)
+                    if isinstance(row.get("paid_at"), datetime):
+                        row["paid_at"] = row["paid_at"].strftime("%d/%m/%Y %H:%M:%S")
+                    if isinstance(row.get("created_at"), datetime):
+                        row["created_at"] = row["created_at"].strftime("%d/%m/%Y %H:%M:%S")
+                    return row
+            except Exception as me:
+                logger.error(f"Lỗi MySQL get_payment_status: {me}")
+
+        sconn = self._get_sqlite_conn()
+        srow = sconn.execute("SELECT * FROM payment_transactions WHERE payment_code = ? LIMIT 1;", (code,)).fetchone()
+        sconn.close()
+        return dict(srow) if srow else None
+
+    def process_bank_transfer_webhook(self, content: str, received_amount: float,
+                                      bank_tx_id: str = "") -> Tuple[bool, str, Dict[str, Any]]:
+        """
+        Tự động đối soát biến động số dư từ Webhook ngân hàng (SePay / Casso):
+        - Trích xuất mã thanh toán SM... từ nội dung chuyển khoản.
+        - So khớp đúng số tiền expected_amount.
+        - Tự động cập nhật PAID cho payment_transactions và orders.
+        """
+        import re
+        self._ensure_orders_checkout_columns()
+        raw_text = str(content or "").upper()
+        match = re.search(r"SM\d{6,10}[A-Z0-9]{4}", raw_text)
+        if not match:
+            return False, "Không tìm thấy mã thanh toán SmartStore (SM...) trong nội dung chuyển khoản.", {}
+
+        payment_code = match.group(0)
+        tx = self.get_payment_status(payment_code)
+        if not tx:
+            return False, f"Không tìm thấy giao dịch chờ thanh toán với mã {payment_code}.", {}
+
+        if tx.get("status") == "PAID":
+            return True, f"Giao dịch {payment_code} đã được xác nhận thanh toán trước đó.", tx
+
+        expected = float(tx.get("expected_amount") or 0)
+        received = float(received_amount or 0)
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        if received >= expected and expected > 0:
+            new_status = "PAID"
+            paid_at_val = now_str
+            msg = f"Đã xác nhận tự động thanh toán đủ {received:,.0f} đ cho mã {payment_code}!"
+        else:
+            new_status = "UNDERPAID"
+            paid_at_val = None
+            msg = f"Số tiền chuyển ({received:,.0f} đ) chưa đủ so với đơn hàng ({expected:,.0f} đ)!"
+
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor()
+                cur.execute("""
+                    UPDATE payment_transactions
+                    SET received_amount = %s, bank_tx_id = %s, status = %s, paid_at = %s
+                    WHERE payment_code = %s;
+                """, (received, str(bank_tx_id or "")[:120], new_status, paid_at_val, payment_code))
+                cur.execute("""
+                    UPDATE orders SET payment_status = %s WHERE payment_code = %s;
+                """, (new_status, payment_code))
+                conn.commit()
+                cur.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL process_bank_transfer_webhook: {me}")
+
+        try:
+            sconn = self._get_sqlite_conn()
+            sconn.execute("""
+                UPDATE payment_transactions
+                SET received_amount = ?, bank_tx_id = ?, status = ?, paid_at = ?
+                WHERE payment_code = ?;
+            """, (received, str(bank_tx_id or "")[:120], new_status, paid_at_val, payment_code))
+            sconn.execute("UPDATE orders SET payment_status = ? WHERE payment_code = ?;", (new_status, payment_code))
+            sconn.commit()
+            sconn.close()
+        except Exception:
+            pass
+
+        logger.info(f"[Bank Webhook] {payment_code} | expected={expected} | received={received} | status={new_status} | tx={bank_tx_id}")
+        return True, msg, {
+            "payment_code": payment_code,
+            "expected_amount": expected,
+            "received_amount": received,
+            "status": new_status,
+            "bank_tx_id": bank_tx_id
+        }
         scur.execute("""
             INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
             VALUES (?, ?, ?, ?);
@@ -809,12 +1097,16 @@ class DatabaseManager:
 
     def get_recent_orders(self, limit: int = 25) -> List[Dict[str, Any]]:
         """Lấy danh sách các đơn hàng gần nhất từ bảng orders trong MySQL"""
+        self._ensure_orders_checkout_columns()
         query = """
             SELECT 
                 o.id,
                 o.order_code,
                 o.customer_name,
                 o.customer_phone,
+                o.payment_method,
+                o.payment_code,
+                o.payment_status,
                 o.quantity,
                 o.total_price,
                 o.created_at,
@@ -850,6 +1142,7 @@ class DatabaseManager:
         scur.execute("""
             SELECT 
                 o.id, o.order_code, o.customer_name, o.customer_phone,
+                o.payment_method, o.payment_code, o.payment_status,
                 o.quantity, o.total_price, o.created_at,
                 p.product_name, p.sku, p.unit
             FROM orders o

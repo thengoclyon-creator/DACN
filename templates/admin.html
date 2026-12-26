@@ -330,11 +330,12 @@
                                     <th>Mặt Hàng</th>
                                     <th>Số Lượng</th>
                                     <th>Tổng Tiền</th>
+                                    <th>Thanh Toán</th>
                                     <th>Thời Gian</th>
                                 </tr>
                             </thead>
                             <tbody id="liveOrdersTable">
-                                <tr><td colspan="7" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh.</td></tr>
+                                <tr><td colspan="8" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -919,12 +920,23 @@
         function renderOrdersTable(orders) {
             const tbody = document.getElementById('liveOrdersTable');
             if (!orders || orders.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh từ Web Client.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-slate-muted">Chưa có đơn hàng nào phát sinh từ Web Client.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = '';
             orders.forEach(o => {
+                const pStatus = String(o.payment_status || 'COD').toUpperCase();
+                const pMethod = String(o.payment_method || 'COD').toUpperCase();
+                let payBadge = `<span class="badge bg-secondary bg-opacity-50 text-light">COD</span>`;
+                if (pStatus === 'PAID') {
+                    payBadge = `<span class="badge bg-success">✅ Đã CK đủ</span>`;
+                } else if (pStatus === 'UNDERPAID') {
+                    payBadge = `<span class="badge bg-danger">⚠️ Thiếu tiền</span>`;
+                } else if (pMethod === 'MB_BANK' || pStatus === 'PENDING') {
+                    payBadge = `<span class="badge bg-warning text-dark">⏳ Chờ CK</span>`;
+                }
+
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td class="text-nowrap"><code>${escapeHtml(o.order_code)}</code></td>
@@ -933,6 +945,7 @@
                     <td><span class="badge bg-primary bg-opacity-25 text-primary border border-primary">${escapeHtml(o.product_name)}</span></td>
                     <td class="fw-bold text-warning text-nowrap">${o.quantity} ${escapeHtml(o.unit)}</td>
                     <td class="fw-bold text-success text-nowrap">${formatCurrency(o.total_price)}</td>
+                    <td class="text-nowrap">${payBadge}</td>
                     <td class="text-slate-muted small text-nowrap">${escapeHtml(o.created_at)}</td>
                 `;
                 tbody.appendChild(tr);

@@ -181,6 +181,43 @@ def test_web_routes():
     print(f"    -> Thành công! Đã tạo đơn mua hàng: {order_res['order']['order_code']}")
     print(f"    -> Tồn kho mới: {order_res['order']['new_stock']} (cũ: {order_res['order']['old_stock']})")
 
+    # Test Checkout Giỏ Hàng nhiều sản phẩm + Địa chỉ giao hàng + MB Bank + Webhook tự động xác nhận đúng số tiền
+    res_chk = client.post("/api/orders/checkout", json={
+        "items": [{"product_id": order_target["id"], "quantity": 1}],
+        "customer_name": "Nguyễn Văn Test Giỏ Hàng",
+        "customer_phone": "0988112233",
+        "shipping_address": "123 Nguyễn Huệ, Quận 1, TP.HCM",
+        "payment_method": "MB_BANK"
+    })
+    assert res_chk.status_code == 200, f"Lỗi checkout giỏ hàng: {res_chk.data}"
+    chk_json = res_chk.get_json()
+    assert chk_json["data"]["payment_method"] == "MB_BANK"
+    pay_code = chk_json["data"]["payment_code"]
+    expected_amt = chk_json["data"]["total_amount"]
+    assert client.get(f"/api/payments/status/{pay_code}").get_json()["data"]["status"] == "PENDING"
+
+    # Chuyển thiếu tiền -> phải báo UNDERPAID, không xác nhận PAID
+    res_under = client.post("/api/webhook/bank-transfer", json={
+        "transferType": "in",
+        "transferAmount": max(1000, expected_amt - 5000),
+        "content": f"MBVCB {pay_code}",
+        "referenceCode": "FT_UNDER_1"
+    })
+    assert res_under.status_code == 200
+    assert client.get(f"/api/payments/status/{pay_code}").get_json()["data"]["status"] == "UNDERPAID"
+
+    # Chuyển đủ số tiền -> tự động xác nhận PAID
+    with patch("web_app.telegram_client.send_message_with_markup", return_value=(True, "MOCK_BANK_TG")):
+        res_paid = client.post("/api/webhook/bank-transfer", json={
+            "transferType": "in",
+            "transferAmount": expected_amt,
+            "content": f"NGUYEN VAN A CHUYEN KHOAN {pay_code}",
+            "referenceCode": "FT_PAID_1"
+        })
+    assert res_paid.status_code == 200
+    assert client.get(f"/api/payments/status/{pay_code}").get_json()["data"]["status"] == "PAID"
+    print(f"    -> Thành công! Checkout MB Bank ({pay_code}) tự động đối soát thiếu tiền -> đủ tiền (PAID).")
+
     print("[6] Test API Admin Orders (GET /api/admin/orders) & Top Sellers AI (GET /api/admin/top-sellers)...")
     res = client.get("/api/admin/orders")
     assert res.status_code == 200
