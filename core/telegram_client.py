@@ -124,6 +124,84 @@ class TelegramNetworkClient:
         message_id = str(resp_data.get("result", {}).get("message_id")) if success else None
         return success, status_code, message_id
 
+    def send_top_seller_restock_digest(self, top_items: list) -> Tuple[bool, int, Optional[str]]:
+        """
+        Gửi báo cáo tổng hợp các mặt hàng bán chạy nhất và đề xuất nhập hàng trước cho Quản lý.
+        Kèm nút tạo phiếu nhập nhanh về Web Admin.
+        """
+        if not top_items:
+            return False, 400, None
+
+        need_restock = [x for x in top_items if x.get("should_restock_early") and x.get("total_sold", 0) > 0]
+        display_list = need_restock[:5] if need_restock else [x for x in top_items if x.get("total_sold", 0) > 0][:5]
+        if not display_list:
+            display_list = top_items[:5]
+
+        lines = [
+            "📈 <b>[AI CỐ VẤN NHẬP HÀNG SỚM - TOP BÁN CHẠY]</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━",
+            "<i>AI phân tích dữ liệu đơn hàng &amp; tốc độ bán để đề xuất nhập trước:</i>",
+            ""
+        ]
+
+        keyboard_rows = []
+        for item in display_list:
+            pid = item["product_id"]
+            name = item["product_name"]
+            sku = item["sku"]
+            unit = item["unit"]
+            sold = item["total_sold"]
+            orders = item["order_count"]
+            cur = item["current_stock"]
+            days_cov = item["days_of_cover"]
+            rec_qty = item["recommended_qty"]
+            trend = item["trend_pct"]
+            abc = item["abc_class"]
+
+            trend_str = f" (+{trend:.0f}%)" if trend >= 15 else ""
+            rec_line = (
+                f"💡 <b>Đề xuất nhập trước:</b> <b>+{rec_qty} {unit}</b> ({item['advice_reason']})"
+                if rec_qty > 0
+                else "✅ <i>Tồn kho tạm đủ cho nhịp bán hiện tại</i>"
+            )
+            lines.append(
+                f"<b>#{item['rank']} [Nhóm {abc}] {name}</b> (<code>{sku}</code>)\n"
+                f"• Đã bán: <b>{sold} {unit}</b> ({orders} đơn){trend_str}\n"
+                f"• Tồn hiện tại: <b>{cur} {unit}</b> (~{days_cov} ngày)\n"
+                f"• {rec_line}\n"
+            )
+            if rec_qty > 0:
+                keyboard_rows.append([
+                    {
+                        "text": f"📦 Tạo phiếu nhập {name[:18]} (+{rec_qty} {unit})",
+                        "callback_data": f"submit_restock_{pid}_{rec_qty}"
+                    },
+                    {
+                        "text": "✏️ Tự nhập SL",
+                        "callback_data": f"order_{pid}"
+                    }
+                ])
+
+        lines.append("━━━━━━━━━━━━━━━━━━━━━━")
+        lines.append("👇 <i>Bấm nút bên dưới để gửi phiếu nhập hàng về Web Admin duyệt:</i>" if keyboard_rows else "📊 <i>Báo cáo từ mô hình AI SmartStore</i>")
+
+        message_body = "\n".join(lines)
+        payload: Dict[str, Any] = {
+            "chat_id": self.chat_id,
+            "text": message_body,
+            "parse_mode": "HTML",
+        }
+        if keyboard_rows:
+            payload["reply_markup"] = {"inline_keyboard": keyboard_rows}
+
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
+            logger.warning(f"[Mock Mode] Top-Seller Digest:\n{message_body}")
+            return True, 200, "MOCK_DIGEST_ID"
+
+        success, status_code, resp_data = self._execute_request_with_backoff("sendMessage", payload)
+        message_id = str(resp_data.get("result", {}).get("message_id")) if success else None
+        return success, status_code, message_id
+
     def send_stock_alert(self, prediction_data: Dict[str, Any], webhook_url: Optional[str] = None) -> Tuple[bool, int, Optional[str]]:
         """
         Đóng gói thông báo cảnh báo sớm chuyên nghiệp kèm Inline Keyboard
@@ -185,6 +263,171 @@ class TelegramNetworkClient:
         success, status_code, resp_data = self._execute_request_with_backoff("sendMessage", payload)
         message_id = str(resp_data.get("result", {}).get("message_id")) if success else None
         return success, status_code, message_id
+
+    def send_top_seller_restock_digest(self, top_items: list) -> Tuple[bool, int, Optional[str]]:
+        """
+        Gửi báo cáo tổng hợp các mặt hàng bán chạy nhất và đề xuất nhập hàng trước cho Quản lý.
+        Kèm nút tạo phiếu nhập nhanh về Web Admin.
+        """
+        if not top_items:
+            return False, 400, None
+
+        need_restock = [x for x in top_items if x.get("should_restock_early") and x.get("total_sold", 0) > 0]
+        display_list = need_restock[:5] if need_restock else [x for x in top_items if x.get("total_sold", 0) > 0][:5]
+        if not display_list:
+            display_list = top_items[:5]
+
+        lines = [
+            "📈 <b>[AI CỐ VẤN NHẬP HÀNG SỚM - TOP BÁN CHẠY]</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━",
+            "<i>AI phân tích dữ liệu đơn hàng &amp; tốc độ bán để đề xuất nhập trước:</i>",
+            ""
+        ]
+
+        keyboard_rows = []
+        for item in display_list:
+            pid = item["product_id"]
+            name = item["product_name"]
+            sku = item["sku"]
+            unit = item["unit"]
+            sold = item["total_sold"]
+            orders = item["order_count"]
+            cur = item["current_stock"]
+            days_cov = item["days_of_cover"]
+            rec_qty = item["recommended_qty"]
+            trend = item["trend_pct"]
+            abc = item["abc_class"]
+
+            trend_str = f" (+{trend:.0f}%)" if trend >= 15 else ""
+            rec_line = (
+                f"💡 <b>Đề xuất nhập trước:</b> <b>+{rec_qty} {unit}</b> ({item['advice_reason']})"
+                if rec_qty > 0
+                else "✅ <i>Tồn kho tạm đủ cho nhịp bán hiện tại</i>"
+            )
+            lines.append(
+                f"<b>#{item['rank']} [Nhóm {abc}] {name}</b> (<code>{sku}</code>)\n"
+                f"• Đã bán: <b>{sold} {unit}</b> ({orders} đơn){trend_str}\n"
+                f"• Tồn hiện tại: <b>{cur} {unit}</b> (~{days_cov} ngày)\n"
+                f"• {rec_line}\n"
+            )
+            if rec_qty > 0:
+                keyboard_rows.append([
+                    {
+                        "text": f"📦 Tạo phiếu nhập {name[:18]} (+{rec_qty} {unit})",
+                        "callback_data": f"submit_restock_{pid}_{rec_qty}"
+                    },
+                    {
+                        "text": "✏️ Tự nhập SL",
+                        "callback_data": f"order_{pid}"
+                    }
+                ])
+
+        lines.append("━━━━━━━━━━━━━━━━━━━━━━")
+        lines.append("👇 <i>Bấm nút bên dưới để gửi phiếu nhập hàng về Web Admin duyệt:</i>" if keyboard_rows else "📊 <i>Báo cáo từ mô hình AI SmartStore</i>")
+
+        message_body = "\n".join(lines)
+        payload: Dict[str, Any] = {
+            "chat_id": self.chat_id,
+            "text": message_body,
+            "parse_mode": "HTML",
+        }
+        if keyboard_rows:
+            payload["reply_markup"] = {"inline_keyboard": keyboard_rows}
+
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
+            logger.warning(f"[Mock Mode] Top-Seller Digest:\n{message_body}")
+            return True, 200, "MOCK_DIGEST_ID"
+
+        success, status_code, resp_data = self._execute_request_with_backoff("sendMessage", payload)
+        message_id = str(resp_data.get("result", {}).get("message_id")) if success else None
+        return success, status_code, message_id
+
+    def answer_callback_query(self, callback_query_id: str, text: str, show_alert: bool = True) -> bool:
+        """Trả lời callback_query để tắt vòng quay loading và hiện thông báo trên Telegram"""
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE" or not callback_query_id:
+            return False
+        try:
+            resp = self.session.post(
+                f"{self.base_url}/answerCallbackQuery",
+                headers=self.headers,
+                data=json.dumps({
+                    "callback_query_id": callback_query_id,
+                    "text": text,
+                    "show_alert": show_alert
+                }),
+                timeout=(3.05, 5.0),
+                verify=True
+            )
+            return resp.status_code == 200
+        except Exception as e:
+            logger.error(f"[Telegram AnswerCallback Error] {e}")
+            return False
+
+    def edit_message_reply_markup(self, chat_id: str, message_id: str, inline_keyboard: list) -> bool:
+        """Cập nhật nút bấm Inline Keyboard trên tin nhắn Telegram sau khi quản lý đã bấm"""
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
+            return False
+        if not chat_id or not message_id:
+            return False
+        try:
+            resp = self.session.post(
+                f"{self.base_url}/editMessageReplyMarkup",
+                headers=self.headers,
+                data=json.dumps({
+                    "chat_id": chat_id,
+                    "message_id": int(message_id),
+                    "reply_markup": {"inline_keyboard": inline_keyboard}
+                }),
+                timeout=(3.05, 5.0),
+                verify=True
+            )
+            return resp.status_code == 200
+        except Exception as e:
+            logger.error(f"[Telegram EditMarkup Error] {e}")
+            return False
+
+    def send_message_with_markup(self, chat_id: str, text: str, inline_keyboard: Optional[list] = None) -> Tuple[bool, Optional[str]]:
+        """Gửi tin nhắn HTML tới chat_id kèm nút bấm tương tác (nếu có)"""
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
+            return False, None
+        target_chat = str(chat_id or self.chat_id)
+        payload: Dict[str, Any] = {
+            "chat_id": target_chat,
+            "text": text,
+            "parse_mode": "HTML"
+        }
+        if inline_keyboard:
+            payload["reply_markup"] = {"inline_keyboard": inline_keyboard}
+        success, _, resp_data = self._execute_request_with_backoff("sendMessage", payload)
+        msg_id = str(resp_data.get("result", {}).get("message_id")) if success else None
+        return success, msg_id
+
+    def edit_message_text(self, chat_id: str, message_id: str, text: str, inline_keyboard: Optional[list] = None) -> bool:
+        """Cập nhật nội dung và nút bấm của tin nhắn Telegram"""
+        if not self.bot_token or self.bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
+            return False
+        if not chat_id or not str(message_id).isdigit():
+            return False
+        payload: Dict[str, Any] = {
+            "chat_id": str(chat_id),
+            "message_id": int(message_id),
+            "text": text,
+            "parse_mode": "HTML"
+        }
+        if inline_keyboard is not None:
+            payload["reply_markup"] = {"inline_keyboard": inline_keyboard}
+        try:
+            resp = self.session.post(
+                f"{self.base_url}/editMessageText",
+                headers=self.headers,
+                data=json.dumps(payload),
+                timeout=(3.05, 5.0),
+                verify=True
+            )
+            return resp.status_code == 200
+        except Exception as e:
+            logger.error(f"[Telegram EditText Error] {e}")
+            return False
 
 telegram_client = TelegramNetworkClient()
 

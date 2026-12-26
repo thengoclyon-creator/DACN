@@ -42,6 +42,14 @@ SAMPLE_CSV_PATH = BASE_DIR / "sample_data" / "inventory_seed.csv"
 WEBHOOK_HOST = os.getenv("WEBHOOK_HOST", "0.0.0.0")
 WEBHOOK_PORT = int(os.getenv("WEBHOOK_PORT", "5000"))
 
+# 7. Cấu hình Gmail SMTP gửi OTP
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip()
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "SmartStore").strip()
+SMTP_TIMEOUT_SECONDS = float(os.getenv("SMTP_TIMEOUT_SECONDS", "15.0"))
+
 # Tạo sẵn thư mục logs và data nếu chưa có
 LOG_FILE_PATH.parent.mkdir(parents=True, exist_ok=True)
 INCOMING_DATA_DIR.mkdir(parents=True, exist_ok=True)

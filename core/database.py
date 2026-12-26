@@ -6,6 +6,7 @@ Hỗ trợ Laragon / XAMPP (Port 3307 / 3306)
 
 import os
 import uuid
+import random
 import sqlite3
 import socket
 from pathlib import Path
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import Optional, Tuple, List, Dict, Any
 import pandas as pd
 import mysql.connector
+from werkzeug.security import generate_password_hash, check_password_hash
 
 from config import DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
 from core.logger import logger
@@ -33,6 +35,7 @@ class DatabaseManager:
         }
         self.use_mysql = False
         self._sqlite_initialized = False
+        self._mysql_accounts_initialized = False
         self._detect_and_connect_mysql()
 
     def _is_port_open(self, host: str, port: int) -> bool:
@@ -58,6 +61,9 @@ class DatabaseManager:
                     if conn.is_connected():
                         self.mysql_config["port"] = port
                         self.use_mysql = True
+                        if not self._mysql_accounts_initialized:
+                            self._ensure_mysql_accounts_schema(conn)
+                            self._mysql_accounts_initialized = True
                         conn.close()
                         logger.info(f"[MySQL Primary] Đã kết nối thành công tới MySQL '{DB_NAME}' tại cổng {port}!")
                         return True
@@ -78,7 +84,7 @@ class DatabaseManager:
     def _get_sqlite_conn(self):
         """Khởi tạo kết nối SQLite dự phòng"""
         SQLITE_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(SQLITE_DB_PATH))
+        conn = sqlite3.connect(str(SQLITE_DB_PATH), timeout=15.0)
         conn.row_factory = sqlite3.Row
         if not self._sqlite_initialized:
             self._ensure_sqlite_schema(conn)
@@ -87,6 +93,10 @@ class DatabaseManager:
 
     def _ensure_sqlite_schema(self, conn: sqlite3.Connection):
         """Đảm bảo các bảng tối thiểu tồn tại trên SQLite dự phòng"""
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+        except sqlite3.OperationalError:
+            pass
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,6 +106,7 @@ class DatabaseManager:
                 unit TEXT DEFAULT 'Cái',
                 price REAL DEFAULT 50000,
                 image_icon TEXT DEFAULT 'fa-box',
+                image_url TEXT DEFAULT NULL,
                 min_threshold INTEGER DEFAULT 10,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
@@ -121,6 +132,7 @@ class DatabaseManager:
             CREATE TABLE IF NOT EXISTS orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 order_code TEXT NOT NULL UNIQUE,
+                account_id INTEGER NULL,
                 customer_name TEXT NOT NULL,
                 customer_phone TEXT,
                 product_id INTEGER NOT NULL,
@@ -128,8 +140,155 @@ class DatabaseManager:
                 total_price REAL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                full_name TEXT NOT NULL,
+                email TEXT UNIQUE,
+                phone TEXT,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'customer',
+                reset_code TEXT,
+                reset_expires_at DATETIME,
+                is_active INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS restock_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_code TEXT NOT NULL UNIQUE,
+                product_id INTEGER NOT NULL,
+                quantity INTEGER NOT NULL,
+                notes TEXT,
+                requested_by TEXT NOT NULL,
+                telegram_chat_id TEXT,
+                telegram_message_id TEXT,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                approved_by TEXT,
+                approved_at DATETIME,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
         """)
+        # Đảm bảo cột account_id và image_url tồn tại nếu bảng đã tạo trước đó
+        try:
+            conn.execute("ALTER TABLE orders ADD COLUMN account_id INTEGER NULL;")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            conn.execute("ALTER TABLE products ADD COLUMN image_url TEXT DEFAULT NULL;")
+        except sqlite3.OperationalError:
+            pass
+        self._seed_default_images_sqlite(conn)
+        self._seed_default_accounts_sqlite(conn)
         conn.commit()
+
+    def _seed_default_images_sqlite(self, conn: sqlite3.Connection):
+        """Gán ảnh mặc định cho các sản phẩm sẵn có nếu chưa có image_url"""
+        sku_map = {
+            "GAO-ST25": "/static/images/products/gao-st25.svg",
+            "KHAU-TRANG-N95": "/static/images/products/khau-trang-n95.svg",
+            "SUA-TUOI-1L": "/static/images/products/sua-tuoi.svg",
+            "CA-PHE-ROBUSTA": "/static/images/products/ca-phe.svg",
+            "COCA-350ML": "/static/images/products/coca.svg",
+            "PEPSI_500ML": "/static/images/products/pepsi.svg",
+            "REDBULL-TEST": "/static/images/products/redbull.svg",
+            "SPRITE-500": "/static/images/products/sprite.svg",
+        }
+        for sku_code, img_path in sku_map.items():
+            conn.execute(
+                "UPDATE products SET image_url = ? WHERE sku = ? AND (image_url IS NULL OR image_url = '');",
+                (img_path, sku_code),
+            )
+
+    def _seed_default_accounts_sqlite(self, conn: sqlite3.Connection):
+        """Khởi tạo 2 tài khoản mặc định trên SQLite nếu chưa có"""
+        defaults = [
+            ("admin", "Quản Trị Viên Kho", "admin@smartstore.vn", "0900000001", "admin123", "admin"),
+            ("khachhang", "Nguyễn Văn A", "khachhang@smartstore.vn", "0988776655", "123456", "customer"),
+        ]
+        for uname, fname, email, phone, raw_pw, role in defaults:
+            row = conn.execute("SELECT id FROM accounts WHERE username = ?;", (uname,)).fetchone()
+            if not row:
+                conn.execute("""
+                    INSERT INTO accounts (username, full_name, email, phone, password_hash, role)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, (uname, fname, email, phone, generate_password_hash(raw_pw), role))
+
+    def _ensure_mysql_accounts_schema(self, conn):
+        """Tự động tạo bảng accounts và cột account_id trên MySQL nếu chưa có"""
+        try:
+            cur = conn.cursor()
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS accounts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    username VARCHAR(50) NOT NULL UNIQUE,
+                    full_name VARCHAR(100) NOT NULL,
+                    email VARCHAR(120) UNIQUE,
+                    phone VARCHAR(20) DEFAULT NULL,
+                    password_hash VARCHAR(255) NOT NULL,
+                    role VARCHAR(20) NOT NULL DEFAULT 'customer',
+                    reset_code VARCHAR(20) DEFAULT NULL,
+                    reset_expires_at DATETIME DEFAULT NULL,
+                    is_active TINYINT(1) DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS restock_requests (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    request_code VARCHAR(50) NOT NULL UNIQUE,
+                    product_id INT NOT NULL,
+                    quantity INT NOT NULL,
+                    notes VARCHAR(255) DEFAULT NULL,
+                    requested_by VARCHAR(100) NOT NULL,
+                    telegram_chat_id VARCHAR(60) DEFAULT NULL,
+                    telegram_message_id VARCHAR(60) DEFAULT NULL,
+                    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+                    approved_by VARCHAR(100) DEFAULT NULL,
+                    approved_at DATETIME DEFAULT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """)
+            try:
+                cur.execute("ALTER TABLE orders ADD COLUMN account_id INT NULL AFTER order_code;")
+            except mysql.connector.Error:
+                pass
+            try:
+                cur.execute("ALTER TABLE products ADD COLUMN image_url VARCHAR(500) DEFAULT NULL AFTER image_icon;")
+            except mysql.connector.Error:
+                pass
+
+            sku_img_map = {
+                "GAO-ST25": "/static/images/products/gao-st25.svg",
+                "KHAU-TRANG-N95": "/static/images/products/khau-trang-n95.svg",
+                "SUA-TUOI-1L": "/static/images/products/sua-tuoi.svg",
+                "CA-PHE-ROBUSTA": "/static/images/products/ca-phe.svg",
+                "COCA-350ML": "/static/images/products/coca.svg",
+                "PEPSI_500ML": "/static/images/products/pepsi.svg",
+                "REDBULL-TEST": "/static/images/products/redbull.svg",
+                "SPRITE-500": "/static/images/products/sprite.svg",
+            }
+            for sku_code, img_path in sku_img_map.items():
+                cur.execute(
+                    "UPDATE products SET image_url = %s WHERE sku = %s AND (image_url IS NULL OR image_url = '');",
+                    (img_path, sku_code),
+                )
+
+            defaults = [
+                ("admin", "Quản Trị Viên Kho", "admin@smartstore.vn", "0900000001", "admin123", "admin"),
+                ("khachhang", "Nguyễn Văn A", "khachhang@smartstore.vn", "0988776655", "123456", "customer"),
+            ]
+            for uname, fname, email, phone, raw_pw, role in defaults:
+                cur.execute("SELECT id FROM accounts WHERE username = %s;", (uname,))
+                if not cur.fetchone():
+                    cur.execute("""
+                        INSERT INTO accounts (username, full_name, email, phone, password_hash, role)
+                        VALUES (%s, %s, %s, %s, %s, %s);
+                    """, (uname, fname, email, phone, generate_password_hash(raw_pw), role))
+            conn.commit()
+            cur.close()
+        except Exception as e:
+            logger.warning(f"Không thể tự khởi tạo schema bảng accounts trên MySQL: {e}")
 
     def test_connection(self) -> Tuple[bool, str]:
         if self._detect_and_connect_mysql():
@@ -185,6 +344,45 @@ class DatabaseManager:
         conn.close()
         return df
 
+    def fetch_orders_analytics_data(self, days: int = 30) -> pd.DataFrame:
+        """Truy vấn dữ liệu đơn hàng trong N ngày gần nhất để AI phân tích mặt hàng bán chạy & xu hướng"""
+        cutoff = (datetime.now() - timedelta(days=max(1, int(days)))).strftime("%Y-%m-%d %H:%M:%S")
+        query_mysql = """
+            SELECT
+                o.id AS order_id,
+                o.product_id,
+                p.sku,
+                p.product_name,
+                p.category,
+                p.unit,
+                COALESCE(p.price, 50000) AS price,
+                p.min_threshold,
+                o.quantity,
+                COALESCE(o.total_price, o.quantity * COALESCE(p.price, 50000)) AS total_price,
+                o.created_at
+            FROM orders o
+            JOIN products p ON o.product_id = p.id
+            WHERE o.created_at >= %s
+            ORDER BY o.created_at ASC;
+        """
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute(query_mysql, (cutoff,))
+                rows = cursor.fetchall()
+                cursor.close()
+                conn.close()
+                return pd.DataFrame(rows) if rows else pd.DataFrame()
+            except Exception as e:
+                logger.error(f"Lỗi truy vấn MySQL fetch_orders_analytics_data: {e}")
+
+        query_sqlite = query_mysql.replace("%s", "?")
+        sconn = self._get_sqlite_conn()
+        df = pd.read_sql_query(query_sqlite, sconn, params=(cutoff,))
+        sconn.close()
+        return df
+
     def get_products_with_current_stock(self) -> List[Dict[str, Any]]:
         """Lấy danh sách sản phẩm và lượng tồn mới nhất từ MySQL"""
         query = """
@@ -196,6 +394,7 @@ class DatabaseManager:
                 p.unit,
                 COALESCE(p.price, 50000) AS price,
                 COALESCE(p.image_icon, 'fa-box') AS image_icon,
+                COALESCE(p.image_url, '') AS image_url,
                 p.min_threshold,
                 COALESCE(latest_stock.stock_count, 0) AS current_stock,
                 latest_stock.record_timestamp AS last_updated
@@ -233,7 +432,8 @@ class DatabaseManager:
 
     def add_new_product(self, product_name: str, sku: str, category: str, 
                         unit: str, price: float, initial_stock: int, 
-                        min_threshold: int = 10, image_icon: str = 'fa-box') -> Tuple[bool, str, Dict[str, Any]]:
+                        min_threshold: int = 10, image_icon: str = 'fa-box',
+                        image_url: str = '') -> Tuple[bool, str, Dict[str, Any]]:
         """
         Thêm một mặt hàng mới trực tiếp vào bảng products và stock_history của MySQL
         """
@@ -244,6 +444,7 @@ class DatabaseManager:
         price = float(price)
         initial_stock = int(initial_stock)
         min_threshold = int(min_threshold)
+        image_url = (image_url or "").strip() or "/static/images/products/default-product.svg"
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
         # 1. Ghi vào MySQL
@@ -252,9 +453,9 @@ class DatabaseManager:
                 conn = self.get_connection()
                 cursor = conn.cursor()
                 cursor.execute("""
-                    INSERT INTO products (sku, product_name, category, unit, price, image_icon, min_threshold)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s);
-                """, (sku, product_name, category, unit, price, image_icon, min_threshold))
+                    INSERT INTO products (sku, product_name, category, unit, price, image_icon, image_url, min_threshold)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                """, (sku, product_name, category, unit, price, image_icon, image_url, min_threshold))
                 new_id = cursor.lastrowid
 
                 # Ghi lịch sử nhập tồn kho ban đầu
@@ -271,9 +472,9 @@ class DatabaseManager:
                     sconn = self._get_sqlite_conn()
                     scur = sconn.cursor()
                     scur.execute("""
-                        INSERT OR REPLACE INTO products (id, sku, product_name, category, unit, price, image_icon, min_threshold)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-                    """, (new_id, sku, product_name, category, unit, price, image_icon, min_threshold))
+                        INSERT OR REPLACE INTO products (id, sku, product_name, category, unit, price, image_icon, image_url, min_threshold)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """, (new_id, sku, product_name, category, unit, price, image_icon, image_url, min_threshold))
                     scur.execute("""
                         INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
                         VALUES (?, ?, ?, ?);
@@ -292,7 +493,8 @@ class DatabaseManager:
                     "price": price,
                     "current_stock": initial_stock,
                     "min_threshold": min_threshold,
-                    "image_icon": image_icon
+                    "image_icon": image_icon,
+                    "image_url": image_url
                 }
                 logger.info(f"[MySQL Thêm Sản Phẩm] Thành công ID #{new_id}: {product_name} ({sku}) | Tồn: {initial_stock} {unit}")
                 return True, "Thêm mặt hàng mới vào MySQL thành công!", new_prod
@@ -304,26 +506,70 @@ class DatabaseManager:
                 return False, f"Lỗi MySQL: {err.msg}", {}
 
         # 2. Fallback SQLite nếu MySQL offline
+        sconn = None
         try:
             sconn = self._get_sqlite_conn()
             scur = sconn.cursor()
             scur.execute("""
-                INSERT INTO products (sku, product_name, category, unit, price, image_icon, min_threshold)
-                VALUES (?, ?, ?, ?, ?, ?, ?);
-            """, (sku, product_name, category, unit, price, image_icon, min_threshold))
+                INSERT INTO products (sku, product_name, category, unit, price, image_icon, image_url, min_threshold)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """, (sku, product_name, category, unit, price, image_icon, image_url, min_threshold))
             new_id = scur.lastrowid
             scur.execute("""
                 INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
                 VALUES (?, ?, ?, ?);
             """, (new_id, now_str, initial_stock, "Khởi tạo mặt hàng mới"))
             sconn.commit()
-            sconn.close()
-            return True, "Thêm sản phẩm thành công (SQLite)!", {"id": new_id, "sku": sku, "product_name": product_name}
+            return True, "Thêm sản phẩm thành công (SQLite)!", {"id": new_id, "sku": sku, "product_name": product_name, "image_url": image_url}
         except Exception as se:
+            if sconn:
+                sconn.rollback()
             return False, f"Lỗi: {se}", {}
+        finally:
+            if sconn:
+                sconn.close()
+
+    def update_product_image(self, product_id: int, image_url: str) -> Tuple[bool, str]:
+        """Cập nhật URL hình ảnh cho sản phẩm đã tồn tại trong MySQL & SQLite"""
+        clean_url = (image_url or "").strip()
+        if not clean_url:
+            return False, "Vui lòng nhập đường dẫn URL hình ảnh!"
+
+        updated_mysql = False
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                cursor.execute("UPDATE products SET image_url = %s WHERE id = %s;", (clean_url, product_id))
+                conn.commit()
+                affected = cursor.rowcount
+                cursor.close()
+                conn.close()
+                if affected == 0:
+                    return False, "Không tìm thấy sản phẩm này trong MySQL!"
+                updated_mysql = True
+            except Exception as me:
+                logger.error(f"Lỗi MySQL update_product_image: {me}")
+                return False, f"Lỗi MySQL: {me}"
+
+        sconn = None
+        try:
+            sconn = self._get_sqlite_conn()
+            sconn.execute("UPDATE products SET image_url = ? WHERE id = ?;", (clean_url, product_id))
+            sconn.commit()
+        except Exception as se:
+            if not updated_mysql:
+                return False, f"Lỗi cập nhật hình ảnh: {se}"
+        finally:
+            if sconn:
+                sconn.close()
+
+        logger.info(f"[Cập Nhật Ảnh] Product #{product_id} -> {clean_url}")
+        return True, "Đã cập nhật hình ảnh sản phẩm thành công!"
 
     def create_customer_order(self, product_id: int, customer_name: str, 
-                              customer_phone: str, quantity: int) -> Tuple[bool, str, Dict[str, Any]]:
+                              customer_phone: str, quantity: int,
+                              account_id: Optional[int] = None) -> Tuple[bool, str, Dict[str, Any]]:
         """
         Khách đặt mua trên Web Client -> Ghi đơn vào bảng orders và trừ tồn trong stock_history của MySQL
         """
@@ -353,9 +599,9 @@ class DatabaseManager:
                 cursor = conn.cursor()
                 # Ghi bảng orders
                 cursor.execute("""
-                    INSERT INTO orders (order_code, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s);
-                """, (order_code, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+                    INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
                 
                 # Ghi bảng stock_history (trừ tồn)
                 cursor.execute("""
@@ -371,9 +617,9 @@ class DatabaseManager:
                     sconn = self._get_sqlite_conn()
                     scur = sconn.cursor()
                     scur.execute("""
-                        INSERT INTO orders (order_code, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?);
-                    """, (order_code, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+                        INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                    """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
                     scur.execute("""
                         INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
                         VALUES (?, ?, ?, ?);
@@ -385,6 +631,7 @@ class DatabaseManager:
 
                 order_data = {
                     "order_code": order_code,
+                    "account_id": account_id,
                     "customer_name": customer_name,
                     "customer_phone": customer_phone,
                     "product_id": product_id,
@@ -407,9 +654,9 @@ class DatabaseManager:
         sconn = self._get_sqlite_conn()
         scur = sconn.cursor()
         scur.execute("""
-            INSERT INTO orders (order_code, customer_name, customer_phone, product_id, quantity, total_price, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?);
-        """, (order_code, customer_name, customer_phone, product_id, quantity, total_price, now_str))
+            INSERT INTO orders (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+        """, (order_code, account_id, customer_name, customer_phone, product_id, quantity, total_price, now_str))
         scur.execute("""
             INSERT INTO stock_history (product_id, record_timestamp, stock_count, notes)
             VALUES (?, ?, ?, ?);
@@ -541,6 +788,25 @@ class DatabaseManager:
         suffix = " vào MySQL" if storage_used == "MySQL" else ""
         return True, f"Đã bổ sung +{add_quantity} {unit} cho '{product['product_name']}'{suffix}!", restock_data
 
+    def get_total_orders_count(self) -> int:
+        """Đếm tổng số đơn hàng thực tế trong bảng orders"""
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                cursor.execute("SELECT COUNT(*) FROM orders;")
+                total = int(cursor.fetchone()[0] or 0)
+                cursor.close()
+                conn.close()
+                return total
+            except Exception as e:
+                logger.error(f"Lỗi MySQL get_total_orders_count: {e}")
+
+        sconn = self._get_sqlite_conn()
+        row = sconn.execute("SELECT COUNT(*) FROM orders;").fetchone()
+        sconn.close()
+        return int(row[0] or 0) if row else 0
+
     def get_recent_orders(self, limit: int = 25) -> List[Dict[str, Any]]:
         """Lấy danh sách các đơn hàng gần nhất từ bảng orders trong MySQL"""
         query = """
@@ -628,33 +894,729 @@ class DatabaseManager:
         sconn.close()
         return True
 
-    def acknowledge_alert(self, message_id: str, acknowledged_by: str = "Admin") -> bool:
-        """Cập nhật trạng thái đã xem cảnh báo khi bấm nút Telegram"""
+    def acknowledge_alert(self, message_id: str, acknowledged_by: str = "Admin",
+                          product_id: Optional[int] = None,
+                          status: str = "ACKNOWLEDGED") -> bool:
+        """Cập nhật trạng thái đã xem cảnh báo hoặc đã tạo phiếu nhập khi bấm nút Telegram"""
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        safe_status = status if status in ("ACKNOWLEDGED", "RESTOCKED") else "ACKNOWLEDGED"
+
         if self._detect_and_connect_mysql():
             try:
                 conn = self.get_connection()
                 cursor = conn.cursor()
                 cursor.execute("""
                     UPDATE alert_logs 
-                    SET status = 'ACKNOWLEDGED', acknowledged_by = %s, acknowledged_at = %s
+                    SET status = %s, acknowledged_by = %s, acknowledged_at = %s
                     WHERE telegram_message_id = %s;
-                """, (acknowledged_by, now_str, message_id))
+                """, (safe_status, acknowledged_by, now_str, str(message_id)))
+                if cursor.rowcount == 0 and product_id is not None:
+                    cursor.execute("""
+                        UPDATE alert_logs 
+                        SET status = %s, acknowledged_by = %s, acknowledged_at = %s
+                        WHERE product_id = %s
+                        ORDER BY id DESC LIMIT 1;
+                    """, (safe_status, acknowledged_by, now_str, int(product_id)))
+                    if cursor.rowcount == 0:
+                        cursor.execute("""
+                            INSERT INTO alert_logs 
+                            (product_id, predicted_burn_rate, days_remaining, http_status_code, telegram_message_id, status, acknowledged_by, acknowledged_at, created_at)
+                            VALUES (%s, 0, 0, 200, %s, %s, %s, %s, %s);
+                        """, (int(product_id), str(message_id), safe_status, acknowledged_by, now_str, now_str))
                 conn.commit()
                 cursor.close()
                 conn.close()
             except Exception as me:
                 logger.error(f"Lỗi MySQL acknowledge_alert: {me}")
 
+        sconn = None
+        try:
+            sconn = self._get_sqlite_conn()
+            scur = sconn.cursor()
+            scur.execute("""
+                UPDATE alert_logs 
+                SET status = ?, acknowledged_by = ?, acknowledged_at = ?
+                WHERE telegram_message_id = ?;
+            """, (safe_status, acknowledged_by, now_str, str(message_id)))
+            if scur.rowcount == 0 and product_id is not None:
+                scur.execute("""
+                    UPDATE alert_logs
+                    SET status = ?, acknowledged_by = ?, acknowledged_at = ?
+                    WHERE id = (SELECT id FROM alert_logs WHERE product_id = ? ORDER BY id DESC LIMIT 1);
+                """, (safe_status, acknowledged_by, now_str, int(product_id)))
+                if scur.rowcount == 0:
+                    scur.execute("""
+                        INSERT INTO alert_logs 
+                        (product_id, predicted_burn_rate, days_remaining, http_status_code, telegram_message_id, status, acknowledged_by, acknowledged_at, created_at)
+                        VALUES (?, 0, 0, 200, ?, ?, ?, ?, ?);
+                    """, (int(product_id), str(message_id), safe_status, acknowledged_by, now_str, now_str))
+            sconn.commit()
+        finally:
+            if sconn:
+                sconn.close()
+        return True
+
+    def get_recent_alerts(self, limit: int = 25) -> List[Dict[str, Any]]:
+        """Lấy danh sách nhật ký cảnh báo Telegram và phản hồi xác nhận/nhập hàng mới nhất"""
+        query = """
+            SELECT
+                a.id,
+                a.product_id,
+                a.predicted_burn_rate,
+                a.days_remaining,
+                a.http_status_code,
+                a.telegram_message_id,
+                a.status,
+                a.acknowledged_by,
+                a.acknowledged_at,
+                a.created_at,
+                p.product_name,
+                p.sku,
+                p.unit
+            FROM alert_logs a
+            JOIN products p ON a.product_id = p.id
+            ORDER BY COALESCE(a.acknowledged_at, a.created_at) DESC, a.id DESC
+            LIMIT %s;
+        """
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute(query, (limit,))
+                rows = cursor.fetchall()
+                cursor.close()
+                conn.close()
+                for r in rows:
+                    for col in ("created_at", "acknowledged_at"):
+                        if isinstance(r.get(col), datetime):
+                            r[col] = r[col].strftime("%d/%m/%Y %H:%M:%S")
+                    for col in ("predicted_burn_rate", "days_remaining"):
+                        if r.get(col) is not None:
+                            r[col] = float(r[col])
+                return rows
+            except Exception as me:
+                logger.error(f"Lỗi MySQL get_recent_alerts: {me}")
+
         sconn = self._get_sqlite_conn()
         scur = sconn.cursor()
-        scur.execute("""
-            UPDATE alert_logs 
-            SET status = 'ACKNOWLEDGED', acknowledged_by = ?, acknowledged_at = ?
-            WHERE telegram_message_id = ?;
-        """, (acknowledged_by, now_str, message_id))
+        scur.execute(query.replace("%s", "?"), (limit,))
+        rows = [dict(r) for r in scur.fetchall()]
+        sconn.close()
+        return rows
+
+    # ====================================================================
+    # PHIẾU NHẬP HÀNG TỪ TELEGRAM CHỜ WEB ADMIN XÁC NHẬN & ĐỒNG BỘ
+    # ====================================================================
+
+    def create_restock_request(self, product_id: int, quantity: int, notes: str,
+                               requested_by: str, telegram_chat_id: str = "",
+                               telegram_message_id: str = "") -> Tuple[bool, str, Dict[str, Any]]:
+        """Tạo phiếu nhập hàng trạng thái PENDING từ Telegram (chờ Web Admin xác nhận mới cộng kho)"""
+        if quantity <= 0:
+            return False, "Số lượng nhập phải lớn hơn 0!", {}
+
+        products = self.get_products_with_current_stock()
+        prod = next((p for p in products if p["id"] == int(product_id)), None)
+        if not prod:
+            return False, "Không tìm thấy sản phẩm!", {}
+
+        req_code = f"PN-{datetime.now().strftime('%Y%m%d%H%M')}-{uuid.uuid4().hex[:4].upper()}"
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        clean_notes = (notes or "Phiếu nhập hàng từ Telegram").strip()
+        new_id = None
+
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                cursor.execute("""
+                    INSERT INTO restock_requests
+                    (request_code, product_id, quantity, notes, requested_by, telegram_chat_id, telegram_message_id, status, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING', %s);
+                """, (req_code, int(product_id), int(quantity), clean_notes, requested_by, str(telegram_chat_id), str(telegram_message_id), now_str))
+                new_id = cursor.lastrowid
+                conn.commit()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL create_restock_request: {me}")
+
+        sconn = None
+        try:
+            sconn = self._get_sqlite_conn()
+            if new_id is not None:
+                sconn.execute("""
+                    INSERT OR REPLACE INTO restock_requests
+                    (id, request_code, product_id, quantity, notes, requested_by, telegram_chat_id, telegram_message_id, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?);
+                """, (new_id, req_code, int(product_id), int(quantity), clean_notes, requested_by, str(telegram_chat_id), str(telegram_message_id), now_str))
+            else:
+                cur = sconn.execute("""
+                    INSERT INTO restock_requests
+                    (request_code, product_id, quantity, notes, requested_by, telegram_chat_id, telegram_message_id, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?);
+                """, (req_code, int(product_id), int(quantity), clean_notes, requested_by, str(telegram_chat_id), str(telegram_message_id), now_str))
+                new_id = cur.lastrowid
+            sconn.commit()
+        finally:
+            if sconn:
+                sconn.close()
+
+        req_data = {
+            "id": new_id,
+            "request_code": req_code,
+            "product_id": int(product_id),
+            "product_name": prod["product_name"],
+            "sku": prod["sku"],
+            "unit": prod["unit"],
+            "current_stock": int(prod["current_stock"]),
+            "quantity": int(quantity),
+            "notes": clean_notes,
+            "requested_by": requested_by,
+            "status": "PENDING",
+            "created_at": now_str
+        }
+        logger.info(f"[Telegram Phiếu Nhập] Tạo phiếu chờ duyệt {req_code}: +{quantity} {prod['unit']} {prod['sku']} (bởi {requested_by})")
+        return True, f"Đã tạo phiếu nhập {req_code} chờ Web Admin xác nhận!", req_data
+
+    def get_restock_requests(self, limit: int = 30) -> List[Dict[str, Any]]:
+        """Lấy danh sách phiếu nhập hàng từ Telegram (ưu tiên PENDING lên đầu)"""
+        query = """
+            SELECT
+                r.id, r.request_code, r.product_id, r.quantity, r.notes,
+                r.requested_by, r.telegram_chat_id, r.telegram_message_id,
+                r.status, r.approved_by, r.approved_at, r.created_at,
+                p.product_name, p.sku, p.unit,
+                COALESCE(latest_stock.stock_count, 0) AS current_stock
+            FROM restock_requests r
+            JOIN products p ON r.product_id = p.id
+            LEFT JOIN stock_history latest_stock ON latest_stock.id = (
+                SELECT sh.id FROM stock_history sh
+                WHERE sh.product_id = p.id
+                ORDER BY sh.record_timestamp DESC, sh.id DESC LIMIT 1
+            )
+            ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC, r.id DESC
+            LIMIT %s;
+        """
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute(query, (limit,))
+                rows = cursor.fetchall()
+                cursor.close()
+                conn.close()
+                for r in rows:
+                    for col in ("created_at", "approved_at"):
+                        if isinstance(r.get(col), datetime):
+                            r[col] = r[col].strftime("%d/%m/%Y %H:%M:%S")
+                    r["quantity"] = int(r.get("quantity") or 0)
+                    r["current_stock"] = int(r.get("current_stock") or 0)
+                return rows
+            except Exception as me:
+                logger.error(f"Lỗi MySQL get_restock_requests: {me}")
+
+        sconn = self._get_sqlite_conn()
+        scur = sconn.cursor()
+        scur.execute(query.replace("%s", "?"), (limit,))
+        rows = [dict(r) for r in scur.fetchall()]
+        sconn.close()
+        return rows
+
+    def approve_restock_request(self, request_id: int, approved_by: str = "Admin") -> Tuple[bool, str, Dict[str, Any]]:
+        """Web Admin bấm xác nhận phiếu nhập từ Telegram -> cộng tồn kho & đồng bộ"""
+        row = None
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor(dictionary=True)
+                cur.execute("SELECT * FROM restock_requests WHERE id = %s LIMIT 1;", (int(request_id),))
+                row = cur.fetchone()
+                cur.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL approve_restock_request: {me}")
+
+        if row is None:
+            sconn = self._get_sqlite_conn()
+            srow = sconn.execute("SELECT * FROM restock_requests WHERE id = ? LIMIT 1;", (int(request_id),)).fetchone()
+            row = dict(srow) if srow else None
+            sconn.close()
+
+        if not row:
+            return False, "Không tìm thấy phiếu nhập hàng này!", {}
+        if row.get("status") != "PENDING":
+            return False, f"Phiếu nhập {row.get('request_code')} đã được xử lý trước đó ({row.get('status')}).", {}
+
+        note_text = f"Duyệt phiếu {row['request_code']} (Telegram: {row['requested_by']}) - {row.get('notes') or ''}".strip(" -")
+        ok, msg, restock_data = self.restock_product(
+            product_id=int(row["product_id"]),
+            add_quantity=int(row["quantity"]),
+            notes=note_text
+        )
+        if not ok:
+            return False, msg, {}
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor()
+                cur.execute("""
+                    UPDATE restock_requests
+                    SET status = 'APPROVED', approved_by = %s, approved_at = %s
+                    WHERE id = %s;
+                """, (approved_by, now_str, int(request_id)))
+                conn.commit()
+                cur.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi cập nhật APPROVED MySQL: {me}")
+
+        sconn = None
+        try:
+            sconn = self._get_sqlite_conn()
+            sconn.execute("""
+                UPDATE restock_requests
+                SET status = 'APPROVED', approved_by = ?, approved_at = ?
+                WHERE id = ?;
+            """, (approved_by, now_str, int(request_id)))
+            sconn.commit()
+        finally:
+            if sconn:
+                sconn.close()
+
+        # Cập nhật trạng thái alert_logs liên quan thành RESTOCKED
+        self.acknowledge_alert(
+            message_id=str(row.get("telegram_message_id") or ""),
+            acknowledged_by=f"{row['requested_by']} (+{row['quantity']} {restock_data.get('unit', '')})",
+            product_id=int(row["product_id"]),
+            status="RESTOCKED"
+        )
+
+        restock_data["request_code"] = row["request_code"]
+        restock_data["telegram_chat_id"] = row.get("telegram_chat_id") or ""
+        restock_data["requested_by"] = row["requested_by"]
+        logger.info(f"[Admin Duyệt Phiếu] {row['request_code']} được '{approved_by}' xác nhận -> Đồng bộ kho +{row['quantity']}!")
+        return True, f"Đã xác nhận phiếu {row['request_code']} và đồng bộ tồn kho!", restock_data
+
+    def reject_restock_request(self, request_id: int, rejected_by: str = "Admin") -> Tuple[bool, str, Dict[str, Any]]:
+        """Web Admin từ chối phiếu nhập hàng từ Telegram"""
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        row = None
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cur = conn.cursor(dictionary=True)
+                cur.execute("SELECT * FROM restock_requests WHERE id = %s LIMIT 1;", (int(request_id),))
+                row = cur.fetchone()
+                if row and row.get("status") == "PENDING":
+                    cur.execute("UPDATE restock_requests SET status = 'REJECTED', approved_by = %s, approved_at = %s WHERE id = %s;", (rejected_by, now_str, int(request_id)))
+                    conn.commit()
+                cur.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL reject_restock_request: {me}")
+
+        sconn = None
+        try:
+            sconn = self._get_sqlite_conn()
+            if not row:
+                srow = sconn.execute("SELECT * FROM restock_requests WHERE id = ? LIMIT 1;", (int(request_id),)).fetchone()
+                row = dict(srow) if srow else None
+            if row and row.get("status") == "PENDING":
+                sconn.execute("UPDATE restock_requests SET status = 'REJECTED', approved_by = ?, approved_at = ? WHERE id = ?;", (rejected_by, now_str, int(request_id)))
+                sconn.commit()
+        finally:
+            if sconn:
+                sconn.close()
+
+        if not row:
+            return False, "Không tìm thấy phiếu nhập!", {}
+        if row.get("status") != "PENDING":
+            return False, f"Phiếu đã ở trạng thái {row.get('status')}.", {}
+        return True, f"Đã từ chối phiếu nhập {row['request_code']}.", dict(row)
+
+    # ====================================================================
+    # QUẢN LÝ TÀI KHOẢN, ĐĂNG KÝ, ĐĂNG NHẬP, PHÂN QUYỀN & QUÊN MẬT KHẨU
+    # ====================================================================
+
+    def _sanitize_account(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "id": int(row["id"]),
+            "username": str(row["username"]),
+            "full_name": str(row["full_name"]),
+            "email": str(row.get("email") or ""),
+            "phone": str(row.get("phone") or ""),
+            "role": str(row.get("role") or "customer")
+        }
+
+    def _ensure_registration_otps_mysql(self, cursor):
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS registration_otps (
+                email VARCHAR(150) PRIMARY KEY,
+                otp_code VARCHAR(16) NOT NULL,
+                expires_at DATETIME NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+
+    def _ensure_registration_otps_sqlite(self, sconn):
+        sconn.execute("""
+            CREATE TABLE IF NOT EXISTS registration_otps (
+                email TEXT PRIMARY KEY,
+                otp_code TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+        """)
+
+    def create_registration_otp(self, email: str, username: str = "") -> Tuple[bool, str, Dict[str, Any]]:
+        """Tạo và lưu mã OTP xác thực Gmail trước khi hoàn tất đăng ký tài khoản."""
+        clean_email = (email or "").strip().lower()
+        clean_username = (username or "").strip().lower()
+        if not clean_email or "@" not in clean_email or "." not in clean_email.split("@", 1)[-1]:
+            return False, "Vui lòng nhập địa chỉ Gmail/Email hợp lệ!", {}
+
+        # Kiểm tra tài khoản/email đã tồn tại chưa
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                self._ensure_registration_otps_mysql(cursor)
+                if clean_username:
+                    cursor.execute("SELECT id, username, email FROM accounts WHERE LOWER(username) = %s OR LOWER(email) = %s LIMIT 1;", (clean_username, clean_email))
+                else:
+                    cursor.execute("SELECT id, username, email FROM accounts WHERE LOWER(email) = %s LIMIT 1;", (clean_email,))
+                existing = cursor.fetchone()
+                if existing:
+                    cursor.close()
+                    conn.close()
+                    return False, "Tên đăng nhập hoặc Gmail này đã được đăng ký!", {}
+                otp = f"{random.randint(100000, 999999)}"
+                expires_str = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+                cursor.execute("""
+                    INSERT INTO registration_otps (email, otp_code, expires_at)
+                    VALUES (%s, %s, %s)
+                    ON DUPLICATE KEY UPDATE otp_code = VALUES(otp_code), expires_at = VALUES(expires_at);
+                """, (clean_email, otp, expires_str))
+                conn.commit()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL create_registration_otp: {me}")
+                return False, f"Lỗi cơ sở dữ liệu: {me}", {}
+        else:
+            otp = f"{random.randint(100000, 999999)}"
+            expires_str = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+
+        sconn = self._get_sqlite_conn()
+        self._ensure_registration_otps_sqlite(sconn)
+        if not self._detect_and_connect_mysql():
+            existing_sql = sconn.execute(
+                "SELECT id FROM accounts WHERE LOWER(email) = ? OR (? != '' AND LOWER(username) = ?) LIMIT 1;",
+                (clean_email, clean_username, clean_username)
+            ).fetchone()
+            if existing_sql:
+                sconn.close()
+                return False, "Tên đăng nhập hoặc Gmail này đã được đăng ký!", {}
+        sconn.execute("INSERT OR REPLACE INTO registration_otps (email, otp_code, expires_at) VALUES (?, ?, ?);", (clean_email, otp, expires_str))
         sconn.commit()
         sconn.close()
-        return True
+
+        return True, "Đã tạo mã OTP xác thực đăng ký.", {
+            "email": clean_email,
+            "display_name": clean_username or clean_email.split("@", 1)[0],
+            "otp": otp
+        }
+
+    def verify_registration_otp(self, email: str, otp_code: str) -> Tuple[bool, str]:
+        """Kiểm tra mã OTP xác thực Gmail khi đăng ký tài khoản."""
+        clean_email = (email or "").strip().lower()
+        code = (otp_code or "").strip()
+        if not clean_email or not code:
+            return False, "Vui lòng nhấn 'Gửi mã OTP' và nhập mã OTP nhận từ Gmail!"
+
+        row = None
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                self._ensure_registration_otps_mysql(cursor)
+                cursor.execute("SELECT otp_code, expires_at FROM registration_otps WHERE email = %s LIMIT 1;", (clean_email,))
+                row = cursor.fetchone()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL verify_registration_otp: {me}")
+
+        if not row:
+            sconn = self._get_sqlite_conn()
+            self._ensure_registration_otps_sqlite(sconn)
+            srow = sconn.execute("SELECT otp_code, expires_at FROM registration_otps WHERE email = ? LIMIT 1;", (clean_email,)).fetchone()
+            sconn.close()
+            row = dict(srow) if srow else None
+
+        if not row:
+            return False, "Bạn chưa yêu cầu mã OTP cho Gmail này! Hãy bấm 'Gửi mã OTP' trước."
+        if str(row.get("otp_code") or "") != code:
+            return False, "Mã OTP xác thực Gmail không đúng!"
+
+        exp = row.get("expires_at")
+        if isinstance(exp, datetime):
+            if exp < datetime.now():
+                return False, "Mã OTP đã hết hạn! Vui lòng gửi lại mã mới."
+        elif exp:
+            try:
+                if datetime.strptime(str(exp), "%Y-%m-%d %H:%M:%S") < datetime.now():
+                    return False, "Mã OTP đã hết hạn! Vui lòng gửi lại mã mới."
+            except ValueError:
+                pass
+        return True, "Mã OTP hợp lệ."
+
+    def consume_registration_otp(self, email: str) -> None:
+        """Xóa mã OTP đăng ký sau khi đã tạo tài khoản thành công."""
+        clean_email = (email or "").strip().lower()
+        if not clean_email:
+            return
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor()
+                cursor.execute("DELETE FROM registration_otps WHERE email = %s;", (clean_email,))
+                conn.commit()
+                cursor.close()
+                conn.close()
+            except Exception:
+                pass
+        try:
+            sconn = self._get_sqlite_conn()
+            sconn.execute("DELETE FROM registration_otps WHERE email = ?;", (clean_email,))
+            sconn.commit()
+            sconn.close()
+        except Exception:
+            pass
+
+    def register_account(self, username: str, full_name: str, email: str,
+                         phone: str, password: str, role: str = "customer") -> Tuple[bool, str, Dict[str, Any]]:
+        """Đăng ký tài khoản mới vào bảng accounts (mặc định phân quyền customer)"""
+        username = username.strip().lower()
+        full_name = full_name.strip()
+        email = email.strip().lower() if email else None
+        phone = phone.strip()
+        safe_role = role if role in ("customer", "admin") else "customer"
+        pw_hash = generate_password_hash(password)
+
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("SELECT id FROM accounts WHERE username = %s OR (email IS NOT NULL AND email = %s);", (username, email))
+                if cursor.fetchone():
+                    cursor.close()
+                    conn.close()
+                    return False, "Tên đăng nhập hoặc Email đã tồn tại trong hệ thống!", {}
+
+                cursor.execute("""
+                    INSERT INTO accounts (username, full_name, email, phone, password_hash, role)
+                    VALUES (%s, %s, %s, %s, %s, %s);
+                """, (username, full_name, email, phone, pw_hash, safe_role))
+                new_id = cursor.lastrowid
+                conn.commit()
+                cursor.close()
+                conn.close()
+
+                # Đồng bộ sang SQLite
+                try:
+                    sconn = self._get_sqlite_conn()
+                    sconn.execute("""
+                        INSERT OR REPLACE INTO accounts (id, username, full_name, email, phone, password_hash, role)
+                        VALUES (?, ?, ?, ?, ?, ?, ?);
+                    """, (new_id, username, full_name, email, phone, pw_hash, safe_role))
+                    sconn.commit()
+                    sconn.close()
+                except Exception:
+                    pass
+
+                acc = {"id": new_id, "username": username, "full_name": full_name, "email": email or "", "phone": phone, "role": safe_role}
+                logger.info(f"[MySQL Đăng Ký] Tạo tài khoản '{username}' (role={safe_role}) thành công.")
+                return True, "Đăng ký tài khoản thành công!", acc
+            except Exception as me:
+                logger.error(f"Lỗi MySQL register_account: {me}")
+                return False, f"Lỗi cơ sở dữ liệu: {me}", {}
+
+        # Fallback SQLite
+        try:
+            sconn = self._get_sqlite_conn()
+            existing = sconn.execute("SELECT id FROM accounts WHERE username = ? OR (email IS NOT NULL AND email = ?);", (username, email)).fetchone()
+            if existing:
+                sconn.close()
+                return False, "Tên đăng nhập hoặc Email đã tồn tại!", {}
+
+            cur = sconn.execute("""
+                INSERT INTO accounts (username, full_name, email, phone, password_hash, role)
+                VALUES (?, ?, ?, ?, ?, ?);
+            """, (username, full_name, email, phone, pw_hash, safe_role))
+            new_id = cur.lastrowid
+            sconn.commit()
+            sconn.close()
+            acc = {"id": new_id, "username": username, "full_name": full_name, "email": email or "", "phone": phone, "role": safe_role}
+            logger.info(f"[SQLite Đăng Ký] Tạo tài khoản '{username}' (role={safe_role}) thành công.")
+            return True, "Đăng ký tài khoản thành công!", acc
+        except Exception as se:
+            return False, f"Lỗi đăng ký: {se}", {}
+
+    def authenticate_account(self, username_or_email: str, password: str) -> Tuple[bool, str, Dict[str, Any]]:
+        """Kiểm tra đăng nhập theo username hoặc email"""
+        ident = username_or_email.strip().lower()
+        if not ident or not password:
+            return False, "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.", {}
+
+        row = None
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("""
+                    SELECT * FROM accounts WHERE (LOWER(username) = %s OR LOWER(email) = %s) AND is_active = 1 LIMIT 1;
+                """, (ident, ident))
+                row = cursor.fetchone()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL authenticate_account: {me}")
+
+        if row is None:
+            sconn = self._get_sqlite_conn()
+            srow = sconn.execute("""
+                SELECT * FROM accounts WHERE (LOWER(username) = ? OR LOWER(email) = ?) AND is_active = 1 LIMIT 1;
+            """, (ident, ident)).fetchone()
+            row = dict(srow) if srow else None
+            sconn.close()
+
+        if not row:
+            return False, "Tài khoản không tồn tại hoặc đã bị khóa!", {}
+
+        if not check_password_hash(row["password_hash"], password):
+            return False, "Mật khẩu không chính xác!", {}
+
+        acc = self._sanitize_account(row)
+        logger.info(f"[Auth Login] '{acc['username']}' đăng nhập thành công (role={acc['role']}).")
+        return True, "Đăng nhập thành công!", acc
+
+    def create_password_reset_code(self, username_or_email: str) -> Tuple[bool, str, Dict[str, Any]]:
+        """Tạo mã OTP 6 số khôi phục mật khẩu lưu vào bảng accounts"""
+        ident = username_or_email.strip().lower()
+        if not ident:
+            return False, "Vui lòng nhập tên đăng nhập hoặc email!", {}
+
+        otp = f"{random.randint(100000, 999999)}"
+        expires_str = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        acc_info = None
+
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("SELECT id, username, full_name, email FROM accounts WHERE LOWER(username) = %s OR LOWER(email) = %s LIMIT 1;", (ident, ident))
+                acc_info = cursor.fetchone()
+                if acc_info:
+                    cursor.execute("UPDATE accounts SET reset_code = %s, reset_expires_at = %s WHERE id = %s;", (otp, expires_str, acc_info["id"]))
+                    conn.commit()
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL create_password_reset_code: {me}")
+
+        # Cập nhật/fallback SQLite
+        sconn = self._get_sqlite_conn()
+        if not acc_info:
+            srow = sconn.execute("SELECT id, username, full_name, email FROM accounts WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1;", (ident, ident)).fetchone()
+            acc_info = dict(srow) if srow else None
+        if acc_info:
+            sconn.execute("UPDATE accounts SET reset_code = ?, reset_expires_at = ? WHERE LOWER(username) = ?;", (otp, expires_str, acc_info["username"].lower()))
+            sconn.commit()
+        sconn.close()
+
+        if not acc_info:
+            return False, "Không tìm thấy tài khoản hoặc email tương ứng!", {}
+
+        target_email = str(acc_info.get("email") or "").strip()
+        if not target_email or "@" not in target_email:
+            return False, f"Tài khoản '{acc_info['username']}' chưa liên kết Gmail/Email nên không thể nhận mã OTP!", {}
+
+        logger.info(f"[Forgot Password] Đã tạo mã OTP cho '{acc_info['username']}' (gửi tới {target_email}).")
+        return True, f"Đã tạo mã OTP khôi phục mật khẩu cho tài khoản '{acc_info['username']}'.", {
+            "username": acc_info["username"],
+            "email": target_email,
+            "otp": otp
+        }
+
+    def reset_password_with_code(self, username_or_email: str, reset_code: str, new_password: str) -> Tuple[bool, str]:
+        """Xác thực mã OTP và đổi mật khẩu mới trong bảng accounts"""
+        ident = username_or_email.strip().lower()
+        code = reset_code.strip()
+        if not ident or not code or len(new_password) < 4:
+            return False, "Vui lòng nhập đầy đủ thông tin và mật khẩu mới tối thiểu 4 ký tự."
+
+        row = None
+        if self._detect_and_connect_mysql():
+            try:
+                conn = self.get_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("SELECT * FROM accounts WHERE LOWER(username) = %s OR LOWER(email) = %s LIMIT 1;", (ident, ident))
+                row = cursor.fetchone()
+                if row:
+                    if str(row.get("reset_code") or "") != code:
+                        cursor.close()
+                        conn.close()
+                        return False, "Mã OTP khôi phục không đúng!"
+                    exp = row.get("reset_expires_at")
+                    if exp and isinstance(exp, datetime) and exp < datetime.now():
+                        cursor.close()
+                        conn.close()
+                        return False, "Mã OTP đã hết hạn! Vui lòng lấy mã mới."
+                    pw_hash = generate_password_hash(new_password)
+                    cursor.execute("UPDATE accounts SET password_hash = %s, reset_code = NULL, reset_expires_at = NULL WHERE id = %s;", (pw_hash, row["id"]))
+                    conn.commit()
+                    cursor.close()
+                    conn.close()
+                    # Đồng bộ SQLite
+                    try:
+                        sconn = self._get_sqlite_conn()
+                        sconn.execute("UPDATE accounts SET password_hash = ?, reset_code = NULL, reset_expires_at = NULL WHERE LOWER(username) = ?;", (pw_hash, row["username"].lower()))
+                        sconn.commit()
+                        sconn.close()
+                    except Exception:
+                        pass
+                    logger.info(f"[Reset Password MySQL] Đã đặt lại mật khẩu thành công cho '{row['username']}'.")
+                    return True, "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay bây giờ."
+                cursor.close()
+                conn.close()
+            except Exception as me:
+                logger.error(f"Lỗi MySQL reset_password_with_code: {me}")
+
+        # Fallback SQLite
+        sconn = self._get_sqlite_conn()
+        srow = sconn.execute("SELECT * FROM accounts WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1;", (ident, ident)).fetchone()
+        if not srow:
+            sconn.close()
+            return False, "Không tìm thấy tài khoản!"
+        row = dict(srow)
+        if str(row.get("reset_code") or "") != code:
+            sconn.close()
+            return False, "Mã OTP khôi phục không đúng!"
+        exp_str = row.get("reset_expires_at")
+        if exp_str:
+            try:
+                if datetime.strptime(str(exp_str), "%Y-%m-%d %H:%M:%S") < datetime.now():
+                    sconn.close()
+                    return False, "Mã OTP đã hết hạn! Vui lòng lấy mã mới."
+            except ValueError:
+                pass
+        pw_hash = generate_password_hash(new_password)
+        sconn.execute("UPDATE accounts SET password_hash = ?, reset_code = NULL, reset_expires_at = NULL WHERE id = ?;", (pw_hash, row["id"]))
+        sconn.commit()
+        sconn.close()
+        logger.info(f"[Reset Password SQLite] Đã đặt lại mật khẩu thành công cho '{row['username']}'.")
+        return True, "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay bây giờ."
 
 db_manager = DatabaseManager()

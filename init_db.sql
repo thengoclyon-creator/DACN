@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS `products` (
     `product_name` VARCHAR(255) NOT NULL COMMENT 'Tên hàng hóa',
     `category` VARCHAR(100) DEFAULT 'Khác' COMMENT 'Phân loại nhóm hàng',
     `unit` VARCHAR(50) DEFAULT 'Cái' COMMENT 'Đơn vị tính (Hộp, Bao, Chai...)',
+    `price` DECIMAL(12, 2) DEFAULT 50000 COMMENT 'Giá bán niêm yết',
+    `image_icon` VARCHAR(50) DEFAULT 'fa-box' COMMENT 'Icon FontAwesome dự phòng',
+    `image_url` VARCHAR(500) DEFAULT NULL COMMENT 'Đường dẫn URL hình ảnh sản phẩm',
     `min_threshold` INT DEFAULT 10 COMMENT 'Ngưỡng tồn kho tối thiểu an toàn',
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -43,6 +46,21 @@ CREATE TABLE IF NOT EXISTS `alert_logs` (
     `acknowledged_at` DATETIME DEFAULT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 4. BẢNG TÀI KHOẢN NGƯỜI DÙNG (PHÂN QUYỀN ADMIN / CUSTOMER & QUÊN MẬT KHẨU)
+CREATE TABLE IF NOT EXISTS `accounts` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `username` VARCHAR(50) NOT NULL UNIQUE COMMENT 'Tên đăng nhập',
+    `full_name` VARCHAR(100) NOT NULL COMMENT 'Họ và tên đầy đủ',
+    `email` VARCHAR(120) UNIQUE COMMENT 'Email khôi phục mật khẩu',
+    `phone` VARCHAR(20) DEFAULT NULL COMMENT 'Số điện thoại liên hệ',
+    `password_hash` VARCHAR(255) NOT NULL COMMENT 'Mật khẩu đã mã hóa an toàn',
+    `role` ENUM('customer', 'admin') NOT NULL DEFAULT 'customer' COMMENT 'Phân quyền: customer hoặc admin',
+    `reset_code` VARCHAR(20) DEFAULT NULL COMMENT 'Mã OTP khôi phục mật khẩu',
+    `reset_expires_at` DATETIME DEFAULT NULL COMMENT 'Thời hạn hết hiệu lực mã OTP',
+    `is_active` TINYINT(1) DEFAULT 1,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ================================================================

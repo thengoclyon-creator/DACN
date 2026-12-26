@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#e2e8f0"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <rect x="135" y="85" width="130" height="120" rx="16" fill="#3b82f6" stroke="#1d4ed8" stroke-width="3"/>
+  <path d="M135 120 L265 120 M200 85 L200 205" stroke="#bfdbfe" stroke-width="4"/>
+  <text x="200" y="242" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#475569" text-anchor="middle">SẢN PHẨM SMARTSTORE</text>
+</svg>

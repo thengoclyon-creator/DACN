@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffe4e6"/><stop offset="100%" stop-color="#fecdd3"/></linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e11d48"/><stop offset="100%" stop-color="#be123c"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="256" rx="125" ry="15" fill="#be123c" opacity="0.22"/>
+  <rect x="75" y="64" width="250" height="178" rx="12" fill="url(#box)" stroke="#9f1239" stroke-width="3"/>
+  <rect x="75" y="102" width="250" height="72" fill="#f43f5e" opacity="0.5"/>
+  <ellipse cx="200" cy="128" rx="68" ry="30" fill="#fde047" stroke="#b45309" stroke-width="2.5"/>
+  <text x="200" y="136" font-family="Segoe UI, Arial" font-size="24" font-weight="900" fill="#be123c" text-anchor="middle">HẢO HẢO</text>
+  <text x="200" y="192" font-family="Segoe UI, Arial" font-size="16" font-weight="800" fill="#ffffff" text-anchor="middle">MÌ TÔM CHUA CAY</text>
+  <rect x="140" y="206" width="120" height="22" rx="11" fill="#fde047"/>
+  <text x="200" y="221" font-family="Segoe UI, Arial" font-size="12" font-weight="900" fill="#881337" text-anchor="middle">THÙNG 30 GÓI</text>
+</svg>
