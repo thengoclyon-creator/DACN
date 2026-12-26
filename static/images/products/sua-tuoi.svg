@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#eff6ff"/><stop offset="100%" stop-color="#dbeafe"/></linearGradient>
+    <linearGradient id="carton" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#e0f2fe"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="260" rx="75" ry="14" fill="#1d4ed8" opacity="0.2"/>
+  <polygon points="150,70 250,70 235,45 165,45" fill="#1d4ed8"/>
+  <rect x="150" y="70" width="100" height="175" rx="6" fill="url(#carton)" stroke="#1e40af" stroke-width="3"/>
+  <rect x="150" y="105" width="100" height="80" fill="#2563eb"/>
+  <text x="200" y="138" font-family="Segoe UI, Arial" font-size="18" font-weight="900" fill="#ffffff" text-anchor="middle">VINAMILK</text>
+  <text x="200" y="160" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#fde047" text-anchor="middle">SỮA TƯƠI 100%</text>
+  <text x="200" y="220" font-family="Segoe UI, Arial" font-size="22" font-weight="900" fill="#1e3a8a" text-anchor="middle">1 LÍT</text>
+  <circle cx="200" cy="58" r="7" fill="#ffffff"/>
+</svg>

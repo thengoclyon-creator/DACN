@@ -131,25 +131,19 @@
     <nav class="navbar navbar-expand-lg navbar-custom py-3 sticky-top">
         <div class="container-fluid px-4">
             <a class="navbar-brand text-white fw-bold d-flex align-items-center gap-2" href="/admin">
-                <i class="fa-solid fa-server text-primary fs-4"></i>
-                <span>SERVER AI DASHBOARD <small class="text-slate-muted fw-normal fs-6 d-none d-xl-inline">| Quản Trị Kiểm Kê Kho & AI Cảnh Báo</small></span>
+                <i class="fa-solid fa-boxes-stacked text-primary fs-4"></i>
+                <span>SmartStore Admin</span>
             </a>
             <div class="d-flex align-items-center gap-2 flex-nowrap">
-                <button type="button" id="dbStatusBadge" onclick="checkDbStatus(true)" class="btn btn-sm bg-dark text-info border border-secondary px-2 py-1 text-nowrap" title="Bấm để kiểm tra kết nối MySQL">
-                    <i class="fa-solid fa-database text-secondary me-1"></i> Đang kiểm tra CSDL...
-                </button>
-                <span class="badge bg-dark text-light border border-secondary px-2 py-2 text-nowrap">
-                    <i class="fa-brands fa-telegram text-primary me-1"></i> Telegram API Active
+                <span class="badge bg-dark border border-secondary text-light px-3 py-2 text-nowrap">
+                    <i class="fa-solid fa-user-shield text-warning me-1"></i> {{ admin_user.full_name if admin_user else 'Admin' }}
                 </span>
-                <a href="/diagram" class="btn btn-outline-info btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
-                    <i class="fa-solid fa-diagram-project me-1"></i> Sơ Đồ
+                <a href="/" class="btn btn-outline-light btn-sm fw-semibold px-3 py-2 rounded-pill text-nowrap">
+                    <i class="fa-solid fa-store me-1"></i> Cửa Hàng
                 </a>
-                <a href="/document" class="btn btn-outline-light btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
-                    <i class="fa-solid fa-file-lines me-1"></i> Tài Liệu
-                </a>
-                <a href="/" class="btn btn-primary btn-sm fw-semibold px-3 py-1 rounded-pill text-nowrap">
-                    <i class="fa-solid fa-cart-shopping me-1"></i> Web Client
-                </a>
+                <button type="button" onclick="adminLogout()" class="btn btn-outline-danger btn-sm fw-semibold px-3 py-2 rounded-pill text-nowrap">
+                    <i class="fa-solid fa-right-from-bracket me-1"></i> Đăng Xuất
+                </button>
             </div>
         </div>
     </nav>
@@ -160,8 +154,8 @@
         <!-- Action & Control Bar -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
-                <h3 class="fw-bold mb-1">Máy Chủ Kiểm Kê Kho & Dự Báo AI</h3>
-                <p class="text-secondary mb-0">Theo dõi các đơn mua thời gian thực, quản lý nhập/xuất kho và hệ thống AI tự động cảnh báo sớm</p>
+                <h3 class="fw-bold mb-1">Quản Lý Kho & Dự Báo Tồn Kho</h3>
+                <p class="text-secondary mb-0">Theo dõi đơn hàng, kiểm kê tồn kho và cảnh báo sản phẩm sắp hết</p>
             </div>
             <div class="d-flex gap-2 flex-wrap">
                 <!-- NÚT THÊM SẢN PHẨM MỚI -->
@@ -169,7 +163,7 @@
                     <i class="fa-solid fa-plus-circle me-1"></i> Thêm Mặt Hàng Mới
                 </button>
                 <button class="btn btn-primary fw-bold px-3 py-2 rounded-3 shadow-sm" onclick="triggerAIScan(this)">
-                    <i class="fa-solid fa-bolt me-1"></i> Kích Hoạt AI Quét & Cảnh Báo
+                    <i class="fa-solid fa-bolt me-1"></i> Quét Cảnh Báo Hết Hàng
                 </button>
                 <button class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" onclick="refreshDashboard()">
                     <i class="fa-solid fa-rotate me-1" id="adminRefreshIcon"></i> Làm Mới
@@ -179,32 +173,39 @@
 
         <!-- KPI Metrics -->
         <div class="row g-3 mb-4">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="kpi-card kpi-blue">
                     <div class="text-slate-muted text-uppercase fw-bold small">Tổng Mặt Hàng Quản Lý</div>
                     <div class="fs-2 fw-bold mt-2" id="kpiTotalProducts">--</div>
                     <div class="small text-slate-muted mt-1"><i class="fa-solid fa-boxes-stacked text-primary me-1"></i> Danh mục trong kho</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="kpi-card kpi-red">
-                    <div class="text-danger text-uppercase fw-bold small">Cảnh Báo Cạn Kiệt AI</div>
+                    <div class="text-danger text-uppercase fw-bold small">Sản Phẩm Sắp Hết Hàng</div>
                     <div class="fs-2 fw-bold text-danger mt-2" id="kpiAlertCount">--</div>
                     <div class="small mt-1" style="color: #fca5a5;"><i class="fa-solid fa-triangle-exclamation me-1"></i> Hết hàng trong &le; 3 ngày</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="kpi-card kpi-green">
-                    <div class="text-success text-uppercase fw-bold small">Đơn Khách Vừa Đặt (Web)</div>
+                    <div class="text-success text-uppercase fw-bold small">Đơn Hàng Mới</div>
                     <div class="fs-2 fw-bold text-success mt-2" id="kpiOrderCount">0</div>
-                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-cart-check text-success me-1"></i> Tự động đồng bộ</div>
+                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-cart-check text-success me-1"></i> Đơn đặt từ cửa hàng</div>
                 </div>
             </div>
-            <div class="col-md-3">
-                <div class="kpi-card kpi-amber">
-                    <div class="text-warning text-uppercase fw-bold small">Kênh Cảnh Báo API</div>
-                    <div class="fs-2 fw-bold text-warning mt-2">RESTful / TLS</div>
-                    <div class="small text-slate-muted mt-1"><i class="fa-solid fa-shield-halved text-warning me-1"></i> Exponential Backoff</div>
+        </div>
+
+        <!-- Telegram Pending Restock Top Banner -->
+        <div id="pendingRestockTopBanner" class="card-custom p-4 mb-4 border-info d-none" style="background: rgba(14, 165, 233, 0.12);">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-start gap-3 w-100">
+                    <div class="fs-2 text-info"><i class="fa-brands fa-telegram"></i></div>
+                    <div class="flex-grow-1">
+                        <h5 class="fw-bold text-info mb-1">PHIẾU NHẬP HÀNG MỚI TỪ TELEGRAM CHỜ XÁC NHẬN</h5>
+                        <div class="text-light small mb-2">Quản lý bên Telegram đã gửi phiếu nhập hàng. Bấm <b>Xác nhận &amp; Đồng bộ</b> để cộng kho thực tế:</div>
+                        <div id="pendingRestockBannerList" class="d-flex flex-column gap-2"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -243,9 +244,8 @@
         <div class="card-custom p-4 mb-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="fw-bold mb-0">
-                    <i class="fa-solid fa-brain text-primary me-2"></i>Dự Báo AI Cạn Kiệt Hàng Hóa (Linear Regression & Burn Rate)
+                    <i class="fa-solid fa-brain text-primary me-2"></i>Dự Báo Cạn Kiệt Hàng Hóa
                 </h5>
-                <span class="badge bg-primary bg-opacity-25 text-primary border border-primary px-3 py-1">Scikit-Learn Model</span>
             </div>
 
             <div class="table-responsive">
@@ -269,22 +269,58 @@
             </div>
         </div>
 
+        <!-- Section 1.5: Top Selling Products & AI Early Restock Advice -->
+        <div class="card-custom p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        <i class="fa-solid fa-fire text-warning me-2"></i>Top Mặt Hàng Bán Chạy &amp; AI Gợi Ý Nhập Hàng Trước
+                    </h5>
+                    <div class="text-secondary small">Phân tích tốc độ bán 30 ngày (nhóm ABC), xu hướng tăng trưởng và điểm đặt hàng lại (ROP)</div>
+                </div>
+                <button type="button" class="btn btn-warning text-dark fw-bold px-3 py-2 rounded-3 shadow-sm" onclick="sendTopSellersTelegram(this)">
+                    <i class="fa-brands fa-telegram me-1"></i> Gửi Gợi Ý Nhập Trước Qua Telegram
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-dark-custom align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Hạng / Nhóm</th>
+                            <th>Sản Phẩm</th>
+                            <th>Đã Bán (30 ngày)</th>
+                            <th>Xu Hướng</th>
+                            <th>Tồn / Mốc ROP</th>
+                            <th>Dự Kiến Đủ Bán</th>
+                            <th>AI Đề Xuất Nhập Trước</th>
+                            <th>Thao Tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topSellersTable">
+                        <tr><td colspan="8" class="text-center py-4 text-slate-muted">Đang phân tích dữ liệu bán chạy...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- Row 2: Live Orders & Manual Stock Audit -->
         <div class="row g-4">
             
             <!-- Left: Live Orders Feed -->
             <div class="col-lg-8">
                 <div class="card-custom p-4 h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                         <h5 class="fw-bold mb-0">
-                            <i class="fa-solid fa-receipt text-success me-2"></i>Đơn Mua Thời Gian Thực (Từ Web Client)
+                            <i class="fa-solid fa-receipt text-success me-2"></i>Đơn Hàng Gần Đây
                         </h5>
-                        <span class="badge bg-success bg-opacity-25 text-success border border-success px-3 py-1">
-                            <i class="fa-solid fa-arrows-rotate fa-spin me-1"></i> Tự động nhận đơn
-                        </span>
+                        <div class="input-group input-group-sm" style="max-width: 280px;">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-magnifying-glass"></i></span>
+                            <input type="search" class="form-control form-control-dark" id="ordersSearchInput" placeholder="Tìm mã đơn, khách, SĐT, SP..." oninput="filterOrdersTable()">
+                        </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
                         <table class="table table-dark-custom align-middle mb-0">
                             <thead>
                                 <tr>
@@ -312,7 +348,7 @@
                         <i class="fa-solid fa-clipboard-check text-warning me-2"></i>Kiểm Kê / Điều Chỉnh Tồn Kho
                     </h5>
                     <p class="text-secondary small mb-3">
-                        Cập nhật lại số lượng tồn kho thực tế. Sau khi lưu, AI sẽ tự động tính toán lại chuỗi thời gian ngay lập tức!
+                        Cập nhật lại số lượng tồn kho thực tế cho từng mặt hàng.
                     </p>
 
                     <form id="auditForm" onsubmit="submitInventoryAudit(event)">
@@ -339,12 +375,70 @@
                         </div>
 
                         <button type="submit" class="btn btn-warning w-100 fw-bold py-2 shadow-sm" id="btnSubmitAudit">
-                            <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê & Kích Hoạt AI
+                            <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê
                         </button>
                     </form>
                 </div>
             </div>
 
+        </div>
+
+        <!-- Telegram Pending Restock Requests Card -->
+        <div class="card-custom p-4 mt-4 border-warning" id="restockRequestsCard">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h5 class="fw-bold mb-0 text-warning">
+                    <i class="fa-solid fa-file-invoice me-2"></i>Phiếu Nhập Hàng Chờ Duyệt
+                    <span class="badge bg-danger ms-2 d-none" id="pendingRestockBadge">0</span>
+                </h5>
+                <div class="input-group input-group-sm" style="max-width: 300px;">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-magnifying-glass"></i></span>
+                    <input type="search" class="form-control form-control-dark" id="restockSearchInput" placeholder="Tìm mã phiếu, sản phẩm, người tạo..." oninput="filterRestockRequestsTable()">
+                </div>
+            </div>
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                <table class="table table-dark-custom table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mã Phiếu</th>
+                            <th>Sản Phẩm</th>
+                            <th>Tồn Hiện Tại</th>
+                            <th>Số Lượng Xin Nhập</th>
+                            <th>Ghi Chú / Người Tạo (Telegram)</th>
+                            <th>Trạng Thái</th>
+                            <th>Thao Tác Duyệt</th>
+                        </tr>
+                    </thead>
+                    <tbody id="restockRequestsTable">
+                        <tr><td colspan="7" class="text-center py-4 text-slate-muted">Đang tải danh sách phiếu nhập...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Telegram Feedback & Restock Sync Table -->
+        <div class="card-custom p-4 mt-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h5 class="fw-bold mb-0">
+                    <i class="fa-brands fa-telegram text-info me-2"></i>Nhật Ký Phản Hồi Telegram
+                </h5>
+            </div>
+            <div class="table-responsive" style="max-height: 290px;">
+                <table class="table table-dark-custom table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mặt Hàng</th>
+                            <th>Dự Báo Lúc Gửi</th>
+                            <th>Mã HTTP</th>
+                            <th>Trạng Thái Phản Hồi</th>
+                            <th>Người Xử Lý / Phiếu Nhập</th>
+                            <th>Thời Gian</th>
+                        </tr>
+                    </thead>
+                    <tbody id="telegramAlertsTable">
+                        <tr><td colspan="6" class="text-center py-4 text-slate-muted">Đang tải nhật ký Telegram...</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
 
     </div>
@@ -400,8 +494,18 @@
                             </div>
                         </div>
 
+                        <div class="mb-3">
+                            <label class="form-label small text-slate-muted fw-semibold">URL Hình ảnh sản phẩm (Link ảnh):</label>
+                            <input type="text" class="form-control form-control-dark" id="newProdImageUrl" placeholder="https://example.com/anh-san-pham.jpg" oninput="previewAddProductImage(this.value)">
+                            <div class="form-text text-slate-muted small">Dán link ảnh từ Internet (hoặc để trống dùng ảnh mặc định).</div>
+                            <div id="newProdImagePreviewWrap" class="mt-2 d-none text-center p-2 rounded border border-secondary" style="background:#0f172a;">
+                                <img id="newProdImagePreview" src="" alt="Xem trước ảnh" class="rounded" style="max-height:110px; max-width:100%; object-fit:contain;" onerror="this.style.display='none'; document.getElementById('newProdImageErr').classList.remove('d-none');" onload="this.style.display='inline-block'; document.getElementById('newProdImageErr').classList.add('d-none');">
+                                <div id="newProdImageErr" class="small text-warning d-none mt-1">Không tải được xem trước ảnh từ URL này</div>
+                            </div>
+                        </div>
+
                         <div class="mb-4">
-                            <label class="form-label small text-slate-muted fw-semibold">Icon hiển thị:</label>
+                            <label class="form-label small text-slate-muted fw-semibold">Icon dự phòng (khi không có ảnh):</label>
                             <select class="form-select form-select-dark" id="newProdIcon">
                                 <option value="fa-box">📦 fa-box (Hộp chung)</option>
                                 <option value="fa-bottle-water">🍾 fa-bottle-water (Chai nước/Sữa)</option>
@@ -416,6 +520,38 @@
                         <div class="d-grid">
                             <button type="submit" class="btn btn-success btn-lg fw-bold" id="btnSubmitAddProduct">
                                 <i class="fa-solid fa-check me-1"></i> Xác Nhận Thêm Sản Phẩm
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CẬP NHẬT HÌNH ẢNH SẢN PHẨM -->
+    <div class="modal fade" id="editImageModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content card-custom border-info text-white">
+                <div class="modal-header border-secondary py-3">
+                    <h5 class="modal-title fw-bold text-info">
+                        <i class="fa-solid fa-image me-2"></i>Cập Nhật Hình Ảnh Sản Phẩm
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="fw-bold mb-2" id="editImgProdName">Sản phẩm</div>
+                    <form onsubmit="submitEditImage(event)">
+                        <input type="hidden" id="editImgProductId">
+                        <div class="mb-3">
+                            <label class="form-label small text-slate-muted fw-semibold">Đường dẫn URL hình ảnh mới (*):</label>
+                            <input type="text" class="form-control form-control-dark" id="editImgUrlInput" required placeholder="https://... hoặc /static/images/products/..." oninput="previewEditProductImage(this.value)">
+                        </div>
+                        <div class="mb-3 text-center p-2 rounded border border-secondary" style="background:#0f172a; min-height: 110px;">
+                            <img id="editImgPreview" src="" alt="Xem trước" class="rounded" style="max-height:130px; max-width:100%; object-fit:contain;" onerror="this.style.display='none';" onload="this.style.display='inline-block';">
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-info fw-bold text-dark" id="btnSubmitEditImg">
+                                <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Hình Ảnh Mới
                             </button>
                         </div>
                     </form>
@@ -484,11 +620,18 @@
         let cachedProducts = [];
         let cachedPredictions = [];
         let selectedRestockProduct = null;
+        let alertStatusSnapshot = {};
+        let alertsInitialized = false;
+        let restockReqSnapshot = {};
+        let restockReqInitialized = false;
 
         document.addEventListener("DOMContentLoaded", () => {
             refreshDashboard();
             // Tự động nhận đơn hàng mới từ Client mỗi 4 giây
             setInterval(loadRecentOrders, 4000);
+            // Tự động lắng nghe phản hồi xác nhận & phiếu nhập từ Telegram mỗi 3 giây
+            setInterval(loadTelegramAlerts, 3000);
+            setInterval(loadRestockRequests, 3000);
             // Tự động làm mới phân tích AI mỗi 15 giây
             setInterval(loadAIPredictions, 15000);
         });
@@ -544,7 +687,10 @@
             await Promise.all([
                 checkDbStatus(false),
                 loadAIPredictions(),
+                loadTopSellersAdvice(),
                 loadRecentOrders(),
+                loadTelegramAlerts(),
+                loadRestockRequests(),
                 loadProductDropdown()
             ]);
             if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 400);
@@ -698,12 +844,20 @@
                             <i class="fa-solid fa-plus me-1"></i> Bổ sung
                        </button>`;
 
+                const prodMeta = cachedProducts.find(cp => cp.id === p.product_id);
+                const thumbUrl = escapeHtml((prodMeta && prodMeta.image_url) ? prodMeta.image_url : '/static/images/products/default-product.svg');
+
                 const tr = document.createElement('tr');
                 if (isOutOfStock || isAlert) tr.className = 'row-alert-highlight';
                 tr.innerHTML = `
                     <td>
-                        <div class="fw-bold">${escapeHtml(p.product_name)}</div>
-                        <div class="small text-slate-muted">SKU: <code>${escapeHtml(p.sku)}</code></div>
+                        <div class="d-flex align-items-center gap-2">
+                            <img src="${thumbUrl}" alt="${escapeHtml(p.product_name)}" class="rounded border border-secondary flex-shrink-0" style="width:42px;height:42px;object-fit:cover;" onerror="this.style.display='none'">
+                            <div>
+                                <div class="fw-bold">${escapeHtml(p.product_name)}</div>
+                                <div class="small text-slate-muted">SKU: <code>${escapeHtml(p.sku)}</code></div>
+                            </div>
+                        </div>
                     </td>
                     <td class="text-nowrap"><span class="fs-6 fw-bold ${isOutOfStock ? 'text-danger' : ''}">${p.current_stock}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}</small></td>
                     <td class="text-nowrap"><span class="fw-semibold text-warning">${p.burn_rate}</span> <small class="text-slate-muted">${escapeHtml(p.unit)}/ngày</small></td>
@@ -714,6 +868,9 @@
                     <td>
                         <div class="d-flex gap-1 flex-nowrap">
                             ${restockBtn}
+                            <button class="btn btn-sm btn-outline-info text-nowrap" onclick="openEditImageModal(${p.product_id})" title="Cập nhật URL ảnh">
+                                <i class="fa-solid fa-image"></i>
+                            </button>
                             <button class="btn btn-sm btn-outline-primary text-nowrap" onclick="sendAlertManual(${p.product_id}, this)" title="Bắn cảnh báo qua Telegram ngay">
                                 <i class="fa-brands fa-telegram me-1"></i> Gửi API
                             </button>
@@ -724,19 +881,39 @@
             });
         }
 
+        let cachedOrders = [];
+        let cachedRestockRequests = [];
+
         async function loadRecentOrders() {
             try {
                 const response = await fetch('/api/admin/orders');
                 const result = await response.json();
                 
                 if (result.status === 'success') {
-                    const orders = result.data || [];
-                    document.getElementById('kpiOrderCount').textContent = orders.length;
-                    renderOrdersTable(orders);
+                    cachedOrders = result.data || [];
+                    const totalOrders = result.total_orders ?? cachedOrders.length;
+                    document.getElementById('kpiOrderCount').textContent = new Intl.NumberFormat('vi-VN').format(totalOrders);
+                    filterOrdersTable();
                 }
             } catch (err) {
                 console.error("Lỗi tải đơn hàng:", err);
             }
+        }
+
+        function filterOrdersTable() {
+            const q = (document.getElementById('ordersSearchInput')?.value || '').trim().toLowerCase();
+            if (!q) {
+                renderOrdersTable(cachedOrders);
+                return;
+            }
+            const filtered = cachedOrders.filter(o =>
+                String(o.order_code || '').toLowerCase().includes(q)
+                || String(o.customer_name || '').toLowerCase().includes(q)
+                || String(o.customer_phone || '').toLowerCase().includes(q)
+                || String(o.product_name || '').toLowerCase().includes(q)
+                || String(o.created_at || '').toLowerCase().includes(q)
+            );
+            renderOrdersTable(filtered);
         }
 
         function renderOrdersTable(orders) {
@@ -782,17 +959,17 @@
                 });
                 const res = await response.json();
                 btn.disabled = false;
-                btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê & Kích Hoạt AI`;
+                btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê`;
 
                 if (res.status === 'success') {
-                    showToast("Cập nhật kiểm kê thành công! Mô hình AI đã tính toán lại chuỗi thời gian.", "success");
+                    showToast("Cập nhật kiểm kê thành công!", "success");
                     refreshDashboard();
                 } else {
                     showToast("Lỗi: " + res.message, "error");
                 }
             } catch (err) {
                 btn.disabled = false;
-                btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê & Kích Hoạt AI`;
+                btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Lưu Kiểm Kê`;
                 showToast("Lỗi kết nối: " + err, "error");
             }
         }
@@ -811,7 +988,8 @@
                 price: parseFloat(document.getElementById('newProdPrice').value),
                 initial_stock: parseInt(document.getElementById('newProdStock').value),
                 min_threshold: parseInt(document.getElementById('newProdThreshold').value),
-                image_icon: document.getElementById('newProdIcon').value
+                image_icon: document.getElementById('newProdIcon').value,
+                image_url: document.getElementById('newProdImageUrl').value.trim()
             };
 
             try {
@@ -827,6 +1005,7 @@
                 if (res.status === 'success') {
                     showToast(`Thêm mặt hàng "${payload.product_name}" vào kho thành công!`, "success");
                     document.getElementById('addProductForm').reset();
+                    document.getElementById('newProdImagePreviewWrap').classList.add('d-none');
                     const modalEl = document.getElementById('addProductModal');
                     const modal = bootstrap.Modal.getInstance(modalEl);
                     if (modal) modal.hide();
@@ -897,7 +1076,7 @@
             }).join('');
         }
 
-        function openRestockModal(productId) {
+        function openRestockModal(productId, suggestedQty = null) {
             const prod = cachedProducts.find(p => p.id === productId)
                 || cachedPredictions.find(p => p.product_id === productId);
             if (!prod) {
@@ -908,7 +1087,9 @@
             const pid = prod.id ?? prod.product_id;
             const currentStock = parseInt(prod.current_stock || 0);
             const minThreshold = parseInt(prod.min_threshold || 10);
-            const defaultAdd = Math.max(minThreshold * 2, 20);
+            const defaultAdd = (suggestedQty && Number(suggestedQty) > 0)
+                ? parseInt(suggestedQty)
+                : Math.max(minThreshold * 2, 20);
 
             document.getElementById('restockProductId').value = pid;
             document.getElementById('restockProdName').textContent = prod.product_name;
@@ -1000,6 +1181,393 @@
                     btn.disabled = false;
                     btn.innerHTML = originalHtml;
                 }
+            }
+        }
+
+        async function loadTopSellersAdvice() {
+            const tbody = document.getElementById('topSellersTable');
+            if (!tbody) return;
+            try {
+                const response = await fetch('/api/admin/top-sellers');
+                const result = await response.json();
+                if (result.status !== 'success') return;
+
+                const items = result.data || [];
+                if (items.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-slate-muted">Chưa có dữ liệu đơn hàng để phân tích.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = items.map(item => {
+                    const abcColor = item.abc_class === 'A'
+                        ? 'bg-danger text-white'
+                        : (item.abc_class === 'B' ? 'bg-warning text-dark' : 'bg-secondary text-white');
+                    const trendHtml = item.trend_pct >= 15
+                        ? `<span class="badge bg-success bg-opacity-25 text-success border border-success">+${item.trend_pct}%</span>`
+                        : (item.trend_pct <= -15
+                            ? `<span class="badge bg-secondary bg-opacity-25 text-light">${item.trend_pct}%</span>`
+                            : `<span class="text-slate-muted small">Ổn định</span>`);
+                    const adviceHtml = item.should_restock_early
+                        ? `<div class="fw-bold text-warning">+${item.recommended_qty} ${escapeHtml(item.unit)}</div><small class="text-slate-muted">${escapeHtml(item.advice_reason)}</small>`
+                        : `<span class="text-success small"><i class="fa-solid fa-check me-1"></i>Đủ hàng</span>`;
+                    const actionBtn = item.should_restock_early
+                        ? `<button type="button" class="btn btn-sm btn-warning text-dark fw-bold text-nowrap" onclick="openRestockModal(${item.product_id}, ${item.recommended_qty})"><i class="fa-solid fa-cart-plus me-1"></i>Nhập trước</button>`
+                        : `<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" onclick="openRestockModal(${item.product_id})">Nhập thêm</button>`;
+
+                    return `
+                        <tr class="${item.should_restock_early ? 'row-alert-highlight' : ''}">
+                            <td class="text-nowrap">
+                                <span class="fw-bold me-1">#${item.rank}</span>
+                                <span class="badge ${abcColor}">Nhóm ${escapeHtml(item.abc_class)}</span>
+                            </td>
+                            <td>
+                                <div class="fw-bold">${escapeHtml(item.product_name)}</div>
+                                <small class="text-slate-muted"><code>${escapeHtml(item.sku)}</code></small>
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="fw-bold text-info">${item.total_sold} ${escapeHtml(item.unit)}</div>
+                                <small class="text-slate-muted">${item.order_count} đơn hàng</small>
+                            </td>
+                            <td>${trendHtml}</td>
+                            <td class="text-nowrap">
+                                <span class="fw-bold">${item.current_stock}</span> / <span class="text-warning">${item.rop_stock} ${escapeHtml(item.unit)}</span>
+                            </td>
+                            <td class="text-nowrap">~${item.days_of_cover} ngày</td>
+                            <td>${adviceHtml}</td>
+                            <td>${actionBtn}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error("Lỗi tải Top Sellers AI:", err);
+            }
+        }
+
+        async function sendTopSellersTelegram(btn) {
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...`;
+            }
+            try {
+                const res = await fetch('/api/ai/send-top-sellers-telegram', { method: 'POST' });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message, 'success');
+                } else {
+                    showToast('Lỗi: ' + (data.message || 'Không gửi được Telegram'), 'error');
+                }
+            } catch (err) {
+                showToast('Lỗi kết nối: ' + err, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+            }
+        }
+
+        async function adminLogout() {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scope: 'admin' })
+            });
+            window.location.href = '/login?next=/admin&scope=admin';
+        }
+
+        function previewAddProductImage(url) {
+            const wrap = document.getElementById('newProdImagePreviewWrap');
+            const img = document.getElementById('newProdImagePreview');
+            const clean = (url || '').trim();
+            if (!clean) {
+                wrap.classList.add('d-none');
+                return;
+            }
+            wrap.classList.remove('d-none');
+            img.src = clean;
+        }
+
+        function previewEditProductImage(url) {
+            const img = document.getElementById('editImgPreview');
+            img.src = (url || '').trim();
+        }
+
+        function openEditImageModal(productId) {
+            const prod = cachedProducts.find(p => p.id === productId)
+                || cachedPredictions.find(p => p.product_id === productId);
+            if (!prod) return;
+            document.getElementById('editImgProductId').value = productId;
+            document.getElementById('editImgProdName').textContent = prod.product_name;
+            const currentUrl = prod.image_url || '/static/images/products/default-product.svg';
+            document.getElementById('editImgUrlInput').value = currentUrl;
+            document.getElementById('editImgPreview').src = currentUrl;
+            new bootstrap.Modal(document.getElementById('editImageModal')).show();
+        }
+
+        async function submitEditImage(e) {
+            e.preventDefault();
+            const pid = document.getElementById('editImgProductId').value;
+            const url = document.getElementById('editImgUrlInput').value.trim();
+            const btn = document.getElementById('btnSubmitEditImg');
+            btn.disabled = true;
+            try {
+                const response = await fetch(`/api/products/${pid}/image`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_url: url })
+                });
+                const res = await response.json();
+                btn.disabled = false;
+                if (res.status === 'success') {
+                    showToast(res.message, 'success');
+                    const modalEl = document.getElementById('editImageModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    refreshDashboard();
+                } else {
+                    showToast('Lỗi: ' + res.message, 'error');
+                }
+            } catch (err) {
+                btn.disabled = false;
+                showToast('Lỗi kết nối: ' + err, 'error');
+            }
+        }
+
+        async function loadTelegramAlerts() {
+            try {
+                const response = await fetch('/api/admin/alerts');
+                if (!response.ok) return;
+                const result = await response.json();
+                if (result.status !== 'success') return;
+
+                const alerts = result.data || [];
+                let needRefreshStock = false;
+
+                alerts.forEach(a => {
+                    const prevStatus = alertStatusSnapshot[a.id];
+                    if (alertsInitialized && prevStatus !== a.status) {
+                        if (a.status === 'ACKNOWLEDGED') {
+                            showToast(`✅ Telegram: '${a.acknowledged_by || 'Quản lý'}' vừa xác nhận đã xem cảnh báo "${a.product_name}"!`, 'success');
+                        } else if (a.status === 'RESTOCKED') {
+                            showToast(`📦 Telegram: '${a.acknowledged_by || 'Quản lý'}' vừa tạo phiếu nhập cho "${a.product_name}" — Kho đã được đồng bộ!`, 'success');
+                            needRefreshStock = true;
+                        }
+                    }
+                    alertStatusSnapshot[a.id] = a.status;
+                });
+
+                alertsInitialized = true;
+                renderTelegramAlertsTable(alerts);
+
+                if (needRefreshStock) {
+                    loadAIPredictions();
+                    loadProductDropdown();
+                }
+            } catch (err) {
+                console.error("Lỗi tải nhật ký Telegram:", err);
+            }
+        }
+
+        function renderTelegramAlertsTable(alerts) {
+            const tbody = document.getElementById('telegramAlertsTable');
+            if (!tbody) return;
+            if (!alerts || alerts.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-slate-muted">Chưa có cảnh báo Telegram nào được ghi nhận.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = alerts.map(a => {
+                let statusBadge = `<span class="badge bg-warning text-dark">⏳ Chờ xác nhận</span>`;
+                if (a.status === 'ACKNOWLEDGED') {
+                    statusBadge = `<span class="badge bg-info text-dark">✅ Đã xem cảnh báo</span>`;
+                } else if (a.status === 'RESTOCKED') {
+                    statusBadge = `<span class="badge bg-success text-white">📦 Đã tạo phiếu nhập</span>`;
+                }
+                const who = a.acknowledged_by ? escapeHtml(a.acknowledged_by) : '<span class="text-slate-muted">--</span>';
+                const timeShow = escapeHtml(a.acknowledged_at || a.created_at || '');
+                const daysStr = (a.days_remaining !== null && a.days_remaining !== undefined)
+                    ? `Còn ${a.days_remaining} ngày (${a.predicted_burn_rate} ${escapeHtml(a.unit)}/ngày)`
+                    : '--';
+                return `
+                    <tr>
+                        <td>
+                            <div class="fw-bold">${escapeHtml(a.product_name)}</div>
+                            <div class="small text-slate-muted"><code>${escapeHtml(a.sku)}</code></div>
+                        </td>
+                        <td class="small text-warning">${daysStr}</td>
+                        <td><span class="badge bg-dark border border-secondary text-success">HTTP ${a.http_status_code || 200}</span></td>
+                        <td>${statusBadge}</td>
+                        <td class="fw-semibold text-info">${who}</td>
+                        <td class="small text-slate-muted text-nowrap">${timeShow}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function loadRestockRequests() {
+            try {
+                const response = await fetch('/api/admin/restock-requests');
+                if (!response.ok) return;
+                const result = await response.json();
+                if (result.status !== 'success') return;
+
+                const reqs = result.data || [];
+                cachedRestockRequests = reqs;
+                const pendingList = reqs.filter(r => r.status === 'PENDING');
+                const pendingCount = pendingList.length;
+                const badge = document.getElementById('pendingRestockBadge');
+                if (badge) {
+                    if (pendingCount > 0) {
+                        badge.textContent = `${pendingCount} chờ duyệt`;
+                        badge.classList.remove('d-none');
+                    } else {
+                        badge.classList.add('d-none');
+                    }
+                }
+
+                // Hiển thị banner nổi bật ngay trên cùng trang Admin nếu có phiếu chờ duyệt
+                const topBanner = document.getElementById('pendingRestockTopBanner');
+                const topList = document.getElementById('pendingRestockBannerList');
+                if (topBanner && topList) {
+                    if (pendingCount > 0) {
+                        topBanner.classList.remove('d-none');
+                        topList.innerHTML = pendingList.map(r => `
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-dark border border-info rounded-3 px-3 py-2">
+                                <div>
+                                    <code class="text-info">${escapeHtml(r.request_code)}</code>
+                                    <span class="fw-bold text-white ms-2">${escapeHtml(r.product_name)}</span>
+                                    <span class="badge bg-warning text-dark ms-2">+${r.quantity} ${escapeHtml(r.unit)}</span>
+                                    <span class="small text-slate-muted ms-2">Telegram: <b>${escapeHtml(r.requested_by)}</b> — <i>${escapeHtml(r.notes || '')}</i></span>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-sm btn-success fw-bold text-nowrap" onclick="approveRestockReq(${r.id}, this)">
+                                        <i class="fa-solid fa-check me-1"></i> Xác nhận &amp; Đồng bộ
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" onclick="rejectRestockReq(${r.id}, this)">
+                                        <i class="fa-solid fa-xmark me-1"></i> Từ chối
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('');
+                    } else {
+                        topBanner.classList.add('d-none');
+                        topList.innerHTML = '';
+                    }
+                }
+
+                reqs.forEach(r => {
+                    const prev = restockReqSnapshot[r.id];
+                    if ((!restockReqInitialized || !prev) && r.status === 'PENDING') {
+                        showToast(`📥 Phiếu nhập ${r.request_code} (+${r.quantity} ${r.unit} ${r.product_name}) từ Telegram (${r.requested_by}) đang chờ xác nhận!`, 'warning');
+                    }
+                    restockReqSnapshot[r.id] = r.status;
+                });
+                restockReqInitialized = true;
+                filterRestockRequestsTable();
+            } catch (err) {
+                console.error("Lỗi tải phiếu nhập Telegram:", err);
+            }
+        }
+
+        function filterRestockRequestsTable() {
+            const q = (document.getElementById('restockSearchInput')?.value || '').trim().toLowerCase();
+            if (!q) {
+                renderRestockRequestsTable(cachedRestockRequests);
+                return;
+            }
+            const filtered = cachedRestockRequests.filter(r =>
+                String(r.request_code || '').toLowerCase().includes(q)
+                || String(r.product_name || '').toLowerCase().includes(q)
+                || String(r.sku || '').toLowerCase().includes(q)
+                || String(r.requested_by || '').toLowerCase().includes(q)
+                || String(r.notes || '').toLowerCase().includes(q)
+                || String(r.status || '').toLowerCase().includes(q)
+            );
+            renderRestockRequestsTable(filtered);
+        }
+
+        function renderRestockRequestsTable(reqs) {
+            const tbody = document.getElementById('restockRequestsTable');
+            if (!tbody) return;
+            if (!reqs || reqs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-slate-muted">Chưa có phiếu nhập nào được gửi từ Telegram.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = reqs.map(r => {
+                let statusBadge = `<span class="badge bg-warning text-dark">⏳ Chờ Admin xác nhận</span>`;
+                let actionsHtml = `
+                    <div class="d-flex gap-1 flex-nowrap">
+                        <button type="button" class="btn btn-sm btn-success fw-bold text-nowrap" onclick="approveRestockReq(${r.id}, this)">
+                            <i class="fa-solid fa-check me-1"></i> Xác nhận &amp; Đồng bộ
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" onclick="rejectRestockReq(${r.id}, this)" title="Từ chối phiếu">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                `;
+                if (r.status === 'APPROVED') {
+                    statusBadge = `<span class="badge bg-success text-white">✅ Đã đồng bộ kho</span>`;
+                    actionsHtml = `<span class="small text-success fw-semibold">Duyệt bởi: ${escapeHtml(r.approved_by || 'Admin')}</span>`;
+                } else if (r.status === 'REJECTED') {
+                    statusBadge = `<span class="badge bg-secondary text-white">❌ Đã từ chối</span>`;
+                    actionsHtml = `<span class="small text-slate-muted">Từ chối bởi: ${escapeHtml(r.approved_by || 'Admin')}</span>`;
+                }
+
+                return `
+                    <tr class="${r.status === 'PENDING' ? 'row-alert-highlight' : ''}">
+                        <td class="text-nowrap"><code>${escapeHtml(r.request_code)}</code><div class="small text-slate-muted">${escapeHtml(r.created_at || '')}</div></td>
+                        <td>
+                            <div class="fw-bold">${escapeHtml(r.product_name)}</div>
+                            <div class="small text-slate-muted"><code>${escapeHtml(r.sku)}</code></div>
+                        </td>
+                        <td class="text-nowrap fw-semibold">${r.current_stock} ${escapeHtml(r.unit)}</td>
+                        <td class="text-nowrap"><span class="fs-6 fw-bold text-warning">+${r.quantity}</span> <small class="text-slate-muted">${escapeHtml(r.unit)}</small></td>
+                        <td>
+                            <div class="small">${escapeHtml(r.notes || '')}</div>
+                            <div class="small text-info">Telegram: <b>${escapeHtml(r.requested_by)}</b></div>
+                        </td>
+                        <td>${statusBadge}</td>
+                        <td>${actionsHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function approveRestockReq(reqId, btn) {
+            if (btn) btn.disabled = true;
+            try {
+                const response = await fetch(`/api/admin/restock-requests/${reqId}/approve`, { method: 'POST' });
+                const res = await response.json();
+                if (res.status === 'success') {
+                    showToast(res.message, 'success');
+                    refreshDashboard();
+                } else {
+                    if (btn) btn.disabled = false;
+                    showToast('Lỗi: ' + res.message, 'error');
+                }
+            } catch (err) {
+                if (btn) btn.disabled = false;
+                showToast('Lỗi kết nối: ' + err, 'error');
+            }
+        }
+
+        async function rejectRestockReq(reqId, btn) {
+            if (btn) btn.disabled = true;
+            try {
+                const response = await fetch(`/api/admin/restock-requests/${reqId}/reject`, { method: 'POST' });
+                const res = await response.json();
+                if (res.status === 'success') {
+                    showToast(res.message, 'warning');
+                    loadRestockRequests();
+                } else {
+                    if (btn) btn.disabled = false;
+                    showToast('Lỗi: ' + res.message, 'error');
+                }
+            } catch (err) {
+                if (btn) btn.disabled = false;
+                showToast('Lỗi kết nối: ' + err, 'error');
             }
         }
     </script>

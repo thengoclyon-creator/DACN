@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartStore - Đăng Nhập & Quản Lý Tài Khoản</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 12px;
+        }
+        .auth-card {
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+            max-width: 480px;
+            width: 100%;
+            overflow: hidden;
+        }
+        .auth-header {
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 24px 28px 18px;
+            text-align: center;
+        }
+        .nav-pills .nav-link {
+            font-weight: 700;
+            color: #475569;
+            border-radius: 10px;
+            font-size: 0.9rem;
+        }
+        .nav-pills .nav-link.active {
+            background-color: #2563eb;
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <div class="auth-header">
+            <a href="/" class="text-decoration-none d-inline-flex align-items-center gap-2 mb-2">
+                <i class="fa-solid fa-cart-shopping text-primary fs-3"></i>
+                <span class="fs-4 fw-bold text-dark">SmartStore <span class="badge bg-primary-subtle text-primary fs-6">Auth</span></span>
+            </a>
+            <p class="text-muted small mb-0">Hệ thống mua hàng &amp; cảnh báo tồn kho AI</p>
+        </div>
+
+        <div class="p-4">
+            <div id="authGlobalAlert" class="alert d-none py-2 px-3 small mb-3"></div>
+
+            <!-- Tabs: Đăng nhập / Đăng ký / Quên mật khẩu -->
+            <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-4" id="authTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="tab-login-btn" data-bs-toggle="pill" data-bs-target="#tab-login" type="button">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng Nhập
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tab-register-btn" data-bs-toggle="pill" data-bs-target="#tab-register" type="button">
+                        <i class="fa-solid fa-user-plus me-1"></i> Đăng Ký
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tab-forgot-btn" data-bs-toggle="pill" data-bs-target="#tab-forgot" type="button">
+                        <i class="fa-solid fa-key me-1"></i> Quên MK
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <!-- TAB 1: ĐĂNG NHẬP -->
+                <div class="tab-pane fade show active" id="tab-login">
+                    <form id="loginForm" onsubmit="submitLogin(event)">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Tên đăng nhập hoặc Email</label>
+                            <input type="text" class="form-control" id="loginUsername" required placeholder="Nhập username hoặc email...">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Mật khẩu</label>
+                            <input type="password" class="form-control" id="loginPassword" required placeholder="Nhập mật khẩu...">
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold rounded-3" id="btnLogin">
+                                <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng Nhập
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- TAB 2: ĐĂNG KÝ -->
+                <div class="tab-pane fade" id="tab-register">
+                    <form id="registerForm" onsubmit="submitRegister(event)">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Họ và tên (*)</label>
+                            <input type="text" class="form-control" id="regFullName" required placeholder="Ví dụ: Trần Minh Anh">
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Tên đăng nhập (*)</label>
+                                <input type="text" class="form-control" id="regUsername" required minlength="3" placeholder="minhanh">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Số điện thoại</label>
+                                <input type="tel" class="form-control" id="regPhone" placeholder="0912345678">
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Gmail / Email (*) <span class="text-muted fw-normal">(gửi OTP xác thực)</span></label>
+                            <div class="input-group">
+                                <input type="email" class="form-control" id="regEmail" required placeholder="example@gmail.com">
+                                <button type="button" class="btn btn-outline-primary fw-bold" id="btnRegSendOtp" onclick="sendRegisterOtp()">Gửi mã OTP</button>
+                            </div>
+                        </div>
+                        <div id="regOtpNoticeBox" class="alert small d-none py-2 px-3 mb-2"></div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Mã OTP xác thực Gmail (6 số) (*)</label>
+                            <input type="text" class="form-control fw-bold" id="regOtpCode" required minlength="6" maxlength="6" placeholder="Nhập mã OTP nhận từ Gmail...">
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Mật khẩu (*)</label>
+                                <input type="password" class="form-control" id="regPassword" required minlength="4" placeholder="Tối thiểu 4 ký tự">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Nhập lại MK (*)</label>
+                                <input type="password" class="form-control" id="regConfirmPassword" required minlength="4" placeholder="Nhập lại mật khẩu">
+                            </div>
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-success btn-lg fw-bold rounded-3" id="btnRegister">
+                                <i class="fa-solid fa-user-plus me-1"></i> Tạo Tài Khoản Khách Hàng
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- TAB 3: QUÊN MẬT KHẨU -->
+                <div class="tab-pane fade" id="tab-forgot">
+                    <form id="forgotStep1Form" onsubmit="submitForgotStep1(event)">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Bước 1: Nhập Gmail hoặc Tên đăng nhập đã đăng ký</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="forgotIdent" required placeholder="example@gmail.com hoặc username">
+                                <button type="submit" class="btn btn-warning fw-bold" id="btnGetOtp">Gửi OTP qua Gmail</button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <div id="otpNoticeBox" class="alert alert-info small d-none py-2 px-3 mb-3"></div>
+
+                    <form id="forgotStep2Form" onsubmit="submitResetPassword(event)">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Bước 2: Mã OTP xác nhận (6 số)</label>
+                            <input type="text" class="form-control fw-bold" id="resetOtpCode" required placeholder="Nhập mã 6 chữ số...">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Mật khẩu mới</label>
+                            <input type="password" class="form-control" id="resetNewPassword" required minlength="4" placeholder="Nhập mật khẩu mới...">
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary fw-bold rounded-3" id="btnResetPw">
+                                <i class="fa-solid fa-rotate me-1"></i> Xác Nhận Đổi Mật Khẩu
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="text-center mt-4 pt-3 border-top">
+                <a href="/" class="text-decoration-none small fw-semibold text-secondary">
+                    <i class="fa-solid fa-arrow-left me-1"></i> Quay lại Cửa hàng SmartStore
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const nextUrl = params.get('next') || '/';
+        const errCode = params.get('error');
+        const tabParam = params.get('tab');
+        const scopeParam = params.get('scope') || (nextUrl.startsWith('/admin') ? 'admin' : 'auto');
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (errCode === 'auth_required') {
+                showAlert('Vui lòng đăng nhập bằng tài khoản Quản trị viên (Admin) để tiếp tục!', 'alert-warning');
+            } else if (errCode === 'forbidden') {
+                showAlert('Tài khoản Khách hàng không có quyền truy cập trang Quản trị (Admin)!', 'alert-danger');
+            }
+
+            if (tabParam === 'register') {
+                new bootstrap.Tab(document.getElementById('tab-register-btn')).show();
+            } else if (tabParam === 'forgot') {
+                new bootstrap.Tab(document.getElementById('tab-forgot-btn')).show();
+            }
+        });
+
+        function showAlert(msg, cls) {
+            const el = document.getElementById('authGlobalAlert');
+            el.className = `alert ${cls} py-2 px-3 small mb-3`;
+            el.textContent = msg;
+            el.classList.remove('d-none');
+        }
+
+        async function submitLogin(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnLogin');
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: document.getElementById('loginUsername').value,
+                        password: document.getElementById('loginPassword').value,
+                        scope: scopeParam
+                    })
+                });
+                const data = await res.json();
+                btn.disabled = false;
+                if (data.status === 'success') {
+                    showAlert(`Đăng nhập thành công! Xin chào ${data.user.full_name} (${data.user.role}).`, 'alert-success');
+                    setTimeout(() => {
+                        if (nextUrl === '/admin' && data.user.role !== 'admin') {
+                            window.location.href = '/';
+                        } else if (nextUrl === '/' && data.user.role === 'admin') {
+                            window.location.href = '/admin';
+                        } else {
+                            window.location.href = nextUrl;
+                        }
+                    }, 500);
+                } else {
+                    showAlert(data.message || 'Đăng nhập thất bại!', 'alert-danger');
+                }
+            } catch (err) {
+                btn.disabled = false;
+                showAlert('Lỗi kết nối máy chủ: ' + err, 'alert-danger');
+            }
+        }
+
+        async function requestOtpToBox({ url, payload, btn, idleText, box, focusInput }) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...`;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    box.className = 'alert alert-success small py-2 px-3 mb-2';
+                    box.textContent = data.message;
+                    box.classList.remove('d-none');
+                    if (focusInput) {
+                        focusInput.value = '';
+                        focusInput.focus();
+                    }
+                } else {
+                    box.className = 'alert alert-danger small py-2 px-3 mb-2';
+                    box.textContent = data.message || 'Không thể gửi mã OTP!';
+                    box.classList.remove('d-none');
+                }
+            } catch (err) {
+                box.className = 'alert alert-danger small py-2 px-3 mb-2';
+                box.textContent = 'Lỗi kết nối máy chủ: ' + err;
+                box.classList.remove('d-none');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = idleText;
+            }
+        }
+
+        async function sendRegisterOtp() {
+            const email = document.getElementById('regEmail').value.trim();
+            const username = document.getElementById('regUsername').value.trim();
+            const box = document.getElementById('regOtpNoticeBox');
+            if (!email) {
+                box.className = 'alert alert-warning small py-2 px-3 mb-2';
+                box.textContent = 'Vui lòng nhập Gmail trước khi bấm gửi mã OTP!';
+                box.classList.remove('d-none');
+                document.getElementById('regEmail').focus();
+                return;
+            }
+            await requestOtpToBox({
+                url: '/api/auth/register/send-otp',
+                payload: { email, username },
+                btn: document.getElementById('btnRegSendOtp'),
+                idleText: 'Gửi lại OTP',
+                box,
+                focusInput: document.getElementById('regOtpCode')
+            });
+        }
+
+        async function submitRegister(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnRegister');
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        full_name: document.getElementById('regFullName').value,
+                        username: document.getElementById('regUsername').value,
+                        phone: document.getElementById('regPhone').value,
+                        email: document.getElementById('regEmail').value,
+                        otp_code: document.getElementById('regOtpCode').value,
+                        password: document.getElementById('regPassword').value,
+                        confirm_password: document.getElementById('regConfirmPassword').value
+                    })
+                });
+                const data = await res.json();
+                btn.disabled = false;
+                if (data.status === 'success') {
+                    showAlert('Đăng ký thành công! Đang chuyển về cửa hàng...', 'alert-success');
+                    setTimeout(() => { window.location.href = '/'; }, 700);
+                } else {
+                    showAlert(data.message || 'Đăng ký thất bại!', 'alert-danger');
+                }
+            } catch (err) {
+                btn.disabled = false;
+                showAlert('Lỗi kết nối máy chủ: ' + err, 'alert-danger');
+            }
+        }
+
+        async function submitForgotStep1(e) {
+            e.preventDefault();
+            await requestOtpToBox({
+                url: '/api/auth/forgot-password',
+                payload: { username_or_email: document.getElementById('forgotIdent').value },
+                btn: document.getElementById('btnGetOtp'),
+                idleText: 'Gửi OTP qua Gmail',
+                box: document.getElementById('otpNoticeBox'),
+                focusInput: document.getElementById('resetOtpCode')
+            });
+        }
+
+        async function submitResetPassword(e) {
+            e.preventDefault();
+            const res = await fetch('/api/auth/reset-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username_or_email: document.getElementById('forgotIdent').value,
+                    reset_code: document.getElementById('resetOtpCode').value,
+                    new_password: document.getElementById('resetNewPassword').value
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                showAlert(data.message, 'alert-success');
+                new bootstrap.Tab(document.getElementById('tab-login-btn')).show();
+            } else {
+                showAlert(data.message, 'alert-danger');
+            }
+        }
+    </script>
+</body>
+</html>

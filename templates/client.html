@@ -43,14 +43,25 @@
             border-color: #93c5fd;
         }
         .product-icon-wrap {
-            height: 140px;
+            height: 185px;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f1f5f9;
+            background: #f8fafc;
             color: #2563eb;
             font-size: 3.2rem;
             position: relative;
+            overflow: hidden;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .product-thumb-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.3s ease;
+        }
+        .product-card:hover .product-thumb-img {
+            transform: scale(1.05);
         }
         .badge-stock {
             position: absolute;
@@ -107,22 +118,18 @@
     <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top py-3">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="/">
-                <i class="fa-solid fa-cart-shopping fs-3"></i>
-                <span>SmartStore <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 fw-semibold">Client Web</span></span>
+                <i class="fa-solid fa-cart-shopping fs-4 text-primary"></i>
+                <span>SmartStore</span>
             </a>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-light text-secondary border px-3 py-2">
-                    <i class="fa-solid fa-wifi text-success me-1"></i> Máy chủ trực tuyến
+                <span id="authNavbarArea" class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="/login" class="btn btn-primary btn-sm fw-bold px-3 py-2 rounded-pill">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng Nhập
+                    </a>
+                    <a href="/login?tab=register" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 rounded-pill">
+                        <i class="fa-solid fa-user-plus me-1"></i> Đăng Ký
+                    </a>
                 </span>
-                <a href="/diagram" class="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2 rounded-pill">
-                    <i class="fa-solid fa-diagram-project me-1"></i> Sơ Đồ
-                </a>
-                <a href="/document" class="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2 rounded-pill">
-                    <i class="fa-solid fa-file-lines me-1"></i> Tài Liệu
-                </a>
-                <a href="/admin" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 rounded-pill">
-                    <i class="fa-solid fa-server me-1"></i> Mở Trang Quản Trị Server
-                </a>
             </div>
         </div>
     </nav>
@@ -134,12 +141,9 @@
         <div class="hero-section">
             <div class="row align-items-center">
                 <div class="col-lg-8">
-                    <div class="live-badge mb-3">
-                        <span class="pulse-dot"></span> Tồn kho thời gian thực - Kết nối AI giám sát
-                    </div>
                     <h1 class="h2 fw-bold mb-2">Cửa Hàng Mua Sắm Tiện Lợi Trực Tuyến</h1>
                     <p class="lead fs-6 mb-0 text-white-50">
-                        Đặt mua hàng hóa ngay - Máy chủ sẽ tự động trừ kho, kích hoạt thuật toán AI phân tích tốc độ tiêu thụ và cảnh báo sớm hết hàng qua Telegram!
+                        Chọn sản phẩm yêu thích và đặt mua nhanh chóng, giao hàng tận nơi.
                     </p>
                 </div>
                 <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
@@ -248,6 +252,100 @@
         </div>
     </div>
 
+    <!-- Auth Required Modal (Đăng nhập / Đăng ký / Quên MK nhanh khi bấm Mua hàng) -->
+    <div class="modal fade" id="authModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header bg-light border-0 py-3">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-user-shield text-primary me-2"></i>Yêu Cầu Đăng Nhập Để Mua Hàng
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-warning small py-2 mb-3">
+                        <i class="fa-solid fa-lock me-1"></i> Vui lòng đăng nhập tài khoản để đặt mua sản phẩm và lưu lịch sử đơn hàng.
+                    </div>
+                    <div id="clientAuthAlert" class="alert d-none py-2 px-3 small mb-3"></div>
+
+                    <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-3">
+                        <li class="nav-item">
+                            <button class="nav-link active fw-bold small" id="cTabLoginBtn" data-bs-toggle="pill" data-bs-target="#cTabLogin" type="button">Đăng Nhập</button>
+                        </li>
+                        <li class="nav-item">
+                            <button class="nav-link fw-bold small" id="cTabRegBtn" data-bs-toggle="pill" data-bs-target="#cTabReg" type="button">Đăng Ký</button>
+                        </li>
+                        <li class="nav-item">
+                            <button class="nav-link fw-bold small" id="cTabForgotBtn" data-bs-toggle="pill" data-bs-target="#cTabForgot" type="button">Quên MK</button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active" id="cTabLogin">
+                            <form onsubmit="clientLogin(event)">
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold">Tên đăng nhập / Email</label>
+                                    <input type="text" class="form-control" id="cLoginUser" required placeholder="Nhập username hoặc email...">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold">Mật khẩu</label>
+                                    <input type="password" class="form-control" id="cLoginPass" required placeholder="••••••">
+                                </div>
+                                <div class="d-grid">
+                                    <button type="submit" class="btn btn-primary fw-bold">Đăng Nhập &amp; Tiếp Tục Mua</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="tab-pane fade" id="cTabReg">
+                            <form onsubmit="clientRegister(event)">
+                                <div class="mb-2">
+                                    <input type="text" class="form-control form-control-sm" id="cRegName" required placeholder="Họ và tên (*)">
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6"><input type="text" class="form-control form-control-sm" id="cRegUser" required minlength="3" placeholder="Tên đăng nhập (*)"></div>
+                                    <div class="col-6"><input type="tel" class="form-control form-control-sm" id="cRegPhone" placeholder="Số điện thoại"></div>
+                                </div>
+                                <div class="mb-2">
+                                    <div class="input-group input-group-sm">
+                                        <input type="email" class="form-control" id="cRegEmail" required placeholder="Gmail nhận OTP (*)">
+                                        <button type="button" class="btn btn-outline-primary fw-bold" id="btnCRegSendOtp" onclick="clientSendRegOtp()">Gửi OTP</button>
+                                    </div>
+                                </div>
+                                <div id="cRegOtpBox" class="alert small py-1 px-2 d-none mb-2"></div>
+                                <div class="mb-2">
+                                    <input type="text" class="form-control form-control-sm fw-bold" id="cRegOtpCode" required minlength="6" maxlength="6" placeholder="Mã OTP 6 số từ Gmail (*)">
+                                </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6"><input type="password" class="form-control form-control-sm" id="cRegPass" required minlength="4" placeholder="Mật khẩu (*)"></div>
+                                    <div class="col-6"><input type="password" class="form-control form-control-sm" id="cRegPass2" required minlength="4" placeholder="Nhập lại MK (*)"></div>
+                                </div>
+                                <div class="d-grid">
+                                    <button type="submit" class="btn btn-success fw-bold">Đăng Ký &amp; Mua Ngay</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="tab-pane fade" id="cTabForgot">
+                            <form onsubmit="clientForgotOtp(event)" class="mb-2">
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control" id="cForgotIdent" required placeholder="Nhập Gmail hoặc username...">
+                                    <button type="submit" class="btn btn-warning fw-bold" id="btnCForgotOtp">Gửi OTP</button>
+                                </div>
+                            </form>
+                            <div id="cOtpBox" class="alert alert-info small py-1 px-2 d-none mb-2"></div>
+                            <form onsubmit="clientResetPass(event)">
+                                <div class="mb-2"><input type="text" class="form-control form-control-sm" id="cResetCode" required placeholder="Mã OTP 6 số"></div>
+                                <div class="mb-2"><input type="password" class="form-control form-control-sm" id="cResetNewPw" required minlength="4" placeholder="Mật khẩu mới"></div>
+                                <div class="d-grid"><button type="submit" class="btn btn-primary btn-sm fw-bold">Đổi Mật Khẩu</button></div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap 5 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -256,13 +354,219 @@
         let selectedProduct = null;
         let selectedCategory = 'ALL';
         let orderModal = null;
+        let authModal = null;
+        let currentUser = null;
+        let pendingOrderProductId = null;
 
         document.addEventListener("DOMContentLoaded", () => {
             orderModal = new bootstrap.Modal(document.getElementById('orderModal'));
+            authModal = new bootstrap.Modal(document.getElementById('authModal'));
+            checkAuthStatus();
             loadProducts();
             // Tự động làm mới mỗi 8 giây
             setInterval(loadProducts, 8000);
         });
+
+        window.addEventListener("focus", checkAuthStatus);
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) checkAuthStatus();
+        });
+
+        async function checkAuthStatus() {
+            try {
+                const res = await fetch('/api/auth/me?scope=client');
+                const data = await res.json();
+                currentUser = data.authenticated ? data.user : null;
+                renderAuthNavbar();
+            } catch (e) {
+                console.error("Auth check error:", e);
+            }
+        }
+
+        function renderAuthNavbar() {
+            const box = document.getElementById('authNavbarArea');
+            if (!box) return;
+            if (!currentUser) {
+                box.innerHTML = `
+                    <a href="/login" class="btn btn-primary btn-sm fw-bold px-3 py-2 rounded-pill">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng Nhập
+                    </a>
+                    <a href="/login?tab=register" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 rounded-pill">
+                        <i class="fa-solid fa-user-plus me-1"></i> Đăng Ký
+                    </a>
+                `;
+                return;
+            }
+
+            box.innerHTML = `
+                <span class="badge bg-light text-dark border px-3 py-2">
+                    <i class="fa-solid fa-user text-primary me-1"></i> ${escapeHtml(currentUser.full_name)} <span class="badge bg-success ms-1">Khách hàng</span>
+                </span>
+                <button type="button" onclick="clientLogout()" class="btn btn-outline-danger btn-sm fw-bold px-3 py-2 rounded-pill">
+                    <i class="fa-solid fa-right-from-bracket me-1"></i> Đăng xuất
+                </button>
+            `;
+        }
+
+        function showClientAuthAlert(msg, cls) {
+            const el = document.getElementById('clientAuthAlert');
+            el.className = `alert ${cls} py-2 px-3 small mb-3`;
+            el.textContent = msg;
+            el.classList.remove('d-none');
+        }
+
+        async function clientLogin(e) {
+            e.preventDefault();
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: document.getElementById('cLoginUser').value,
+                    password: document.getElementById('cLoginPass').value,
+                    scope: 'client'
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                currentUser = data.user;
+                renderAuthNavbar();
+                authModal.hide();
+                if (pendingOrderProductId) {
+                    const pid = pendingOrderProductId;
+                    pendingOrderProductId = null;
+                    openOrderModal(pid);
+                }
+            } else {
+                showClientAuthAlert(data.message || 'Đăng nhập thất bại!', 'alert-danger');
+            }
+        }
+
+        async function requestClientOtp({ url, payload, btn, idleText, box, focusInput }) {
+            btn.disabled = true;
+            btn.textContent = 'Đang gửi...';
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    box.className = 'alert alert-success small py-1 px-2 mb-2';
+                    box.textContent = data.message;
+                    box.classList.remove('d-none');
+                    if (focusInput) {
+                        focusInput.value = '';
+                        focusInput.focus();
+                    }
+                } else {
+                    box.className = 'alert alert-danger small py-1 px-2 mb-2';
+                    box.textContent = data.message || 'Không thể gửi OTP!';
+                    box.classList.remove('d-none');
+                }
+            } catch (err) {
+                box.className = 'alert alert-danger small py-1 px-2 mb-2';
+                box.textContent = 'Lỗi kết nối: ' + err;
+                box.classList.remove('d-none');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = idleText;
+            }
+        }
+
+        async function clientSendRegOtp() {
+            const email = document.getElementById('cRegEmail').value.trim();
+            const username = document.getElementById('cRegUser').value.trim();
+            const box = document.getElementById('cRegOtpBox');
+            if (!email) {
+                box.className = 'alert alert-warning small py-1 px-2 mb-2';
+                box.textContent = 'Vui lòng nhập Gmail trước!';
+                box.classList.remove('d-none');
+                document.getElementById('cRegEmail').focus();
+                return;
+            }
+            await requestClientOtp({
+                url: '/api/auth/register/send-otp',
+                payload: { email, username },
+                btn: document.getElementById('btnCRegSendOtp'),
+                idleText: 'Gửi lại OTP',
+                box,
+                focusInput: document.getElementById('cRegOtpCode')
+            });
+        }
+
+        async function clientRegister(e) {
+            e.preventDefault();
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    full_name: document.getElementById('cRegName').value,
+                    username: document.getElementById('cRegUser').value,
+                    phone: document.getElementById('cRegPhone').value,
+                    email: document.getElementById('cRegEmail').value,
+                    otp_code: document.getElementById('cRegOtpCode').value,
+                    password: document.getElementById('cRegPass').value,
+                    confirm_password: document.getElementById('cRegPass2').value
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                currentUser = data.user;
+                renderAuthNavbar();
+                authModal.hide();
+                if (pendingOrderProductId) {
+                    const pid = pendingOrderProductId;
+                    pendingOrderProductId = null;
+                    openOrderModal(pid);
+                }
+            } else {
+                showClientAuthAlert(data.message || 'Đăng ký thất bại!', 'alert-danger');
+            }
+        }
+
+        async function clientForgotOtp(e) {
+            e.preventDefault();
+            await requestClientOtp({
+                url: '/api/auth/forgot-password',
+                payload: { username_or_email: document.getElementById('cForgotIdent').value },
+                btn: document.getElementById('btnCForgotOtp'),
+                idleText: 'Gửi OTP',
+                box: document.getElementById('cOtpBox'),
+                focusInput: document.getElementById('cResetCode')
+            });
+        }
+
+        async function clientResetPass(e) {
+            e.preventDefault();
+            const res = await fetch('/api/auth/reset-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username_or_email: document.getElementById('cForgotIdent').value,
+                    reset_code: document.getElementById('cResetCode').value,
+                    new_password: document.getElementById('cResetNewPw').value
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                showClientAuthAlert(data.message, 'alert-success');
+                new bootstrap.Tab(document.getElementById('cTabLoginBtn')).show();
+            } else {
+                showClientAuthAlert(data.message, 'alert-danger');
+            }
+        }
+
+        async function clientLogout() {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scope: 'client' })
+            });
+            currentUser = null;
+            renderAuthNavbar();
+            showNotification('<strong>👋 Đã đăng xuất!</strong> Bạn cần đăng nhập lại để mua hàng.', 'alert-info');
+        }
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -370,15 +674,18 @@
                 }
 
                 const icon = escapeHtml(p.image_icon || 'fa-box');
+                const imgUrl = escapeHtml(p.image_url || '/static/images/products/default-product.svg');
 
                 const cardHtml = `
                     <div class="col-md-6 col-lg-3">
                         <div class="product-card h-100 d-flex flex-column">
                             <div class="product-icon-wrap">
-                                <span class="badge ${badgeClass} badge-stock">
+                                <span class="badge ${badgeClass} badge-stock" style="z-index: 2;">
                                     ${badgeText}
                                 </span>
-                                <i class="fa-solid ${icon}"></i>
+                                <img src="${imgUrl}" alt="${escapeHtml(p.product_name)}" class="product-thumb-img"
+                                     onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+                                <i class="fa-solid ${icon}" style="display:none;"></i>
                             </div>
                             <div class="p-3 d-flex flex-column flex-grow-1">
                                 <div class="badge bg-light text-muted border align-self-start mb-2">${escapeHtml(p.category || 'Khác')}</div>
@@ -403,6 +710,12 @@
         }
 
         function openOrderModal(productId) {
+            if (!currentUser) {
+                pendingOrderProductId = productId;
+                document.getElementById('clientAuthAlert').classList.add('d-none');
+                authModal.show();
+                return;
+            }
             selectedProduct = allProducts.find(p => p.id === productId);
             if (!selectedProduct) return;
 
@@ -412,8 +725,16 @@
             document.getElementById('modalProductSku').textContent = selectedProduct.sku;
             document.getElementById('modalProductUnit').textContent = selectedProduct.unit;
             document.getElementById('modalProductPrice').textContent = formatCurrency(selectedProduct.price);
-            document.getElementById('modalProductIcon').innerHTML = `<i class="fa-solid ${escapeHtml(selectedProduct.image_icon || 'fa-box')}"></i>`;
+            const modalImgUrl = escapeHtml(selectedProduct.image_url || '/static/images/products/default-product.svg');
+            document.getElementById('modalProductIcon').innerHTML = `<img src="${modalImgUrl}" alt="${escapeHtml(selectedProduct.product_name)}" class="rounded-3 border" style="width:64px;height:64px;object-fit:cover;" onerror="this.outerHTML='<i class=\\'fa-solid ${escapeHtml(selectedProduct.image_icon || 'fa-box')}\\'></i>'">`;
             document.getElementById('modalAvailableStock').textContent = `Kho còn: ${selectedProduct.current_stock} ${selectedProduct.unit}`;
+
+            if (currentUser.full_name) {
+                document.getElementById('customerName').value = currentUser.full_name;
+            }
+            if (currentUser.phone) {
+                document.getElementById('customerPhone').value = currentUser.phone;
+            }
 
             const orderQtyInput = document.getElementById('orderQuantity');
             orderQtyInput.max = selectedProduct.current_stock;
@@ -485,22 +806,23 @@
                 btn.disabled = false;
                 btn.innerHTML = `<i class="fa-solid fa-check-circle me-1"></i> Xác Nhận Mua Hàng`;
 
+                if (response.status === 401) {
+                    orderModal.hide();
+                    currentUser = null;
+                    renderAuthNavbar();
+                    pendingOrderProductId = payload.product_id;
+                    showClientAuthAlert(resData.message || "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!", "alert-warning");
+                    authModal.show();
+                    return;
+                }
+
                 if (resData.status === 'success') {
                     orderModal.hide();
                     
-                    let alertHtml = `
+                    const alertHtml = `
                         <strong>🎉 Đặt mua thành công!</strong> Mã đơn: <code>${escapeHtml(resData.order.order_code)}</code><br>
-                        Bạn đã mua <b>${resData.order.quantity} ${escapeHtml(resData.order.unit)}</b> ${escapeHtml(resData.order.product_name)}.<br>
-                        <em>Tồn kho trên máy chủ đã được trừ: từ ${resData.order.old_stock} xuống còn <b>${resData.order.new_stock} ${escapeHtml(resData.order.unit)}</b>.</em>
+                        Cảm ơn bạn đã mua <b>${resData.order.quantity} ${escapeHtml(resData.order.unit)}</b> ${escapeHtml(resData.order.product_name)}.
                     `;
-
-                    if (resData.ai_alert && resData.ai_alert.alert_triggered) {
-                        alertHtml += `
-                            <div class="mt-2 text-danger fw-bold">
-                                🚨 [AI SERVER KÍCH HOẠT]: Số lượng giảm nhanh làm mặt hàng chạm ngưỡng nguy cơ! AI đã tự động phát cảnh báo sớm tới Telegram người quản lý!
-                            </div>
-                        `;
-                    }
 
                     showNotification(alertHtml, 'alert-success');
                     loadProducts(); // Cập nhật lại giao diện

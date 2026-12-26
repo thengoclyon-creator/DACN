@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef2f2"/><stop offset="100%" stop-color="#fed7aa"/></linearGradient>
+    <linearGradient id="pouch" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/></linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="258" rx="85" ry="14" fill="#451a03" opacity="0.25"/>
+  <rect x="130" y="55" width="140" height="190" rx="14" fill="url(#pouch)" stroke="#290f02" stroke-width="3"/>
+  <rect x="145" y="95" width="110" height="100" rx="10" fill="#fef3c7"/>
+  <path d="M180 128 C180 112 220 112 220 128 C220 144 180 144 180 128 Z" fill="#451a03"/>
+  <path d="M188 128 Q200 120 212 128" fill="none" stroke="#fef3c7" stroke-width="2.5"/>
+  <text x="200" y="164" font-family="Segoe UI, Arial" font-size="16" font-weight="900" fill="#451a03" text-anchor="middle">ROBUSTA</text>
+  <text x="200" y="182" font-family="Segoe UI, Arial" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">ĐẮK LẮK NGUYÊN CHẤT</text>
+</svg>

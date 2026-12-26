@@ -2,6 +2,7 @@
 core/pipeline.py: Điều phối toàn bộ quy trình từ dữ liệu -> AI -> API cảnh báo
 """
 
+import threading
 from typing import Dict, Any, List
 import pandas as pd
 from core.logger import logger
@@ -78,10 +79,12 @@ class AlertPipeline:
             "details": predictions
         }
 
-    def check_single_product_after_activity(self, product_id: int, send_alert: bool = True) -> Dict[str, Any]:
+    def check_single_product_after_activity(self, product_id: int, send_alert: bool = True,
+                                            async_telegram: bool = False) -> Dict[str, Any]:
         """
         Kích hoạt AI kiểm tra ngay một sản phẩm cụ thể sau khi khách đặt mua hoặc kiểm kê kho
         Nếu chạm ngưỡng nguy cơ (và send_alert=True) -> Bắn cảnh báo ngay lập tức!
+        Nếu async_telegram=True -> Trả kết quả AI ngay cho Web (< 50ms) và gửi Telegram chạy ngầm để Web không bị xoay chờ.
         """
         try:
             df_all = self.db.fetch_inventory_data()
@@ -93,20 +96,38 @@ class AlertPipeline:
                 return {"alert_triggered": False, "reason": "Product not found"}
 
             prediction = self.ai.predict_product_stockout(df_product)
-            
+
+            def _send_telegram_task():
+                try:
+                    success, status_code, message_id = self.network.send_stock_alert(prediction)
+                    if success:
+                        self.db.log_alert_sent(
+                            product_id=prediction["product_id"],
+                            burn_rate=prediction["burn_rate"],
+                            days_remaining=prediction["days_remaining"],
+                            http_status_code=status_code,
+                            telegram_message_id=message_id
+                        )
+                except Exception as te:
+                    logger.error(f"Lỗi luồng gửi Telegram nền: {te}")
+
             alert_triggered = False
             if send_alert and prediction.get("is_alert"):
                 logger.info(f"[Đơn hàng kích hoạt cảnh báo] SKU: {prediction['sku']} chạm ngưỡng cảnh báo ({prediction['days_remaining']} ngày)!")
-                success, status_code, message_id = self.network.send_stock_alert(prediction)
-                if success:
+                if async_telegram:
                     alert_triggered = True
-                    self.db.log_alert_sent(
-                        product_id=prediction["product_id"],
-                        burn_rate=prediction["burn_rate"],
-                        days_remaining=prediction["days_remaining"],
-                        http_status_code=status_code,
-                        telegram_message_id=message_id
-                    )
+                    threading.Thread(target=_send_telegram_task, daemon=True).start()
+                else:
+                    success, status_code, message_id = self.network.send_stock_alert(prediction)
+                    if success:
+                        alert_triggered = True
+                        self.db.log_alert_sent(
+                            product_id=prediction["product_id"],
+                            burn_rate=prediction["burn_rate"],
+                            days_remaining=prediction["days_remaining"],
+                            http_status_code=status_code,
+                            telegram_message_id=message_id
+                        )
 
             return {
                 "alert_triggered": alert_triggered,
